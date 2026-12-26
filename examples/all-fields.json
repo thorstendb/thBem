@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 12.0,
+    "height": 8.0,
+    "x": 1.0,
+    "y": -0.5
+  },
+  "electrodes": [
+    {
+      "id": "wall",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": "left",
+      "center": -1.5,
+      "length": 2.0
+    },
+    {
+      "id": "arc",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "free",
+      "shape": "arc",
+      "x": 4.0,
+      "y": 0.5,
+      "radius": 1.5,
+      "thickness": 0.25,
+      "start": 300.0,
+      "end": 60.0
+    },
+    {
+      "id": "triangle",
+      "role": "supply",
+      "voltage": -12.5,
+      "place": "free",
+      "shape": "polygon",
+      "points": [
+        [
+          -2.0,
+          1.5
+        ],
+        [
+          -1.0,
+          1.5
+        ],
+        [
+          -1.5,
+          2.5
+        ]
+      ]
+    },
+    {
+      "id": "point",
+      "role": "supply",
+      "voltage": 10.0,
+      "place": "free",
+      "shape": "point",
+      "x": 1.0,
+      "y": -3.5
+    },
+    {
+      "id": "probe",
+      "role": "measure",
+      "place": "free",
+      "shape": "point",
+      "x": 0.5,
+      "y": -0.4
+    },
+    {
+      "id": "strip",
+      "role": "measure",
+      "place": "edge",
+      "side": "top",
+      "center": 0.5,
+      "length": 1.0
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "plate",
+      "shape": "rectangle",
+      "x": -2.0,
+      "y": -1.5,
+      "width": 1.5,
+      "height": 1.0,
+      "angle": 15.0,
+      "conductivity": 8.0
+    },
+    {
+      "id": "stone",
+      "shape": "circle",
+      "x": 1.5,
+      "y": 1.5,
+      "radius": 0.75,
+      "conductivity": 0.0
+    }
+  ],
+  "reference": "arc",
+  "display": {
+    "spacing": 2.5,
+    "fieldLines": 30
+  }
+}

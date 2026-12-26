@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 10.0,
+    "height": 6.0
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": "left",
+      "center": -1.5,
+      "length": 2.0
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": "top",
+      "center": 2.75,
+      "length": 2.5
+    },
+    {
+      "id": "probe1",
+      "role": "measure",
+      "place": "free",
+      "shape": "rod",
+      "x": 0.513,
+      "y": -0.407,
+      "length": 3.0,
+      "thickness": 0.2,
+      "angle": 20.0
+    }
+  ],
+  "obstacles": []
+}

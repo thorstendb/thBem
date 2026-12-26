@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "polygon",
+    "points": [
+      [
+        4.5,
+        0.0
+      ],
+      [
+        2.2500000000000004,
+        3.8971143170299736
+      ],
+      [
+        -2.249999999999999,
+        3.897114317029974
+      ],
+      [
+        -4.5,
+        5.51091059616309e-16
+      ],
+      [
+        -2.2500000000000018,
+        -3.8971143170299727
+      ],
+      [
+        2.2500000000000004,
+        -3.8971143170299736
+      ]
+    ]
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": 2,
+      "center": 0.5,
+      "length": 2.0
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": 5,
+      "center": 0.0,
+      "length": "full"
+    },
+    {
+      "id": "probe1",
+      "role": "measure",
+      "place": "edge",
+      "side": 4,
+      "center": 0.0,
+      "length": 1.5
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "obstacle1",
+      "shape": "polygon",
+      "points": [
+        [
+          -1.0,
+          -1.0
+        ],
+        [
+          1.5,
+          -0.8
+        ],
+        [
+          0.2,
+          1.3
+        ]
+      ],
+      "conductivity": 4.0
+    }
+  ]
+}

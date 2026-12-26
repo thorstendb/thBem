@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 9.0,
+    "height": 9.0
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 15.0,
+      "place": "edge",
+      "side": "bottom",
+      "center": 0.0,
+      "length": "full"
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": -15.0,
+      "place": "edge",
+      "side": "top",
+      "center": 0.0,
+      "length": "full"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "obstacle1",
+      "shape": "rectangle",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 4.0,
+      "height": 4.0,
+      "angle": 0.0,
+      "conductivity": 8.0
+    }
+  ]
+}

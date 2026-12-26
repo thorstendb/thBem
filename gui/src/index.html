@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>thBem</title>
+<link rel="icon" href="data:,">
+<style>/* style */</style>
+</head>
+<body>
+<header>
+  <h1>thBem</h1>
+  <button type="button" id="open" title="Open a model (.json) or import a .bem file">Open…</button>
+  <button type="button" id="save" title="Save the model as a .json file">Save</button>
+  <button type="button" id="export" title="Export the geometry as a .bem file">Export .bem</button>
+  <span class="gap"></span>
+  <button type="button" id="undo" title="Ctrl+Z">Undo</button>
+  <button type="button" id="redo" title="Ctrl+Shift+Z">Redo</button>
+  <button type="button" id="fit" title="Show the whole trough">Fit</button>
+  <input type="file" id="file" accept=".json,.bem" hidden>
+</header>
+<main>
+  <svg id="drawing" role="application" aria-label="Trough with electrodes and lines"></svg>
+  <p id="message" role="alert" hidden></p>
+  <p id="accuracy"></p>
+</main>
+<aside id="panel"></aside>
+<script type="module">/* script */</script>
+</body>
+</html>

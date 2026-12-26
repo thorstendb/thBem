@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 10.0,
+    "height": 6.0
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": "bottom",
+      "center": -1.0,
+      "length": 4.0
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": "top",
+      "center": 2.5,
+      "length": 3.0
+    },
+    {
+      "id": "probe1",
+      "role": "measure",
+      "place": "edge",
+      "side": "right",
+      "center": -0.5,
+      "length": 1.0
+    },
+    {
+      "id": "probe2",
+      "role": "measure",
+      "place": "free",
+      "shape": "rod",
+      "x": 1.5,
+      "y": -1.0,
+      "length": 2.0,
+      "thickness": 0.2,
+      "angle": -40.0
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "obstacle1",
+      "shape": "rod",
+      "x": -2.0,
+      "y": 0.5,
+      "length": 1.5,
+      "thickness": 1.0,
+      "angle": 30.0,
+      "conductivity": 8.0
+    },
+    {
+      "id": "obstacle2",
+      "shape": "circle",
+      "x": 3.0,
+      "y": 0.8,
+      "radius": 0.7,
+      "conductivity": 0.2
+    },
+    {
+      "id": "obstacle3",
+      "shape": "circle",
+      "x": 0.3,
+      "y": 1.4,
+      "radius": 0.5,
+      "conductivity": 0.0
+    }
+  ]
+}

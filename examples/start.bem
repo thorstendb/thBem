@@ -1,0 +1,50 @@
+.type:
+hbem-domain-data
+.format:
+1.0
+.name:
+Startaufbau
+.created:
+12/26/26 -- 20:00:00
+.points:
+1  -5.0  -3.0
+2  +5.0  -3.0
+3  +5.0  +3.0
+4  -5.0  +3.0
+.segment:
+1
+.material:
+1
+.vertices:
+1 2
+.segment:
+2
+.material:
+3
+.vertices:
+2 3
+.segment:
+3
+.material:
+2
+.vertices:
+3 4
+.segment:
+4
+.material:
+3
+.vertices:
+4 1
+.domain:
+1
+.constant:
+1.0
+.boundary:
+1
+.segments:
+1 2 3 4
+.materials:
+1 1 0 30.0
+2 1 0 0.0
+3 0 1 0.0
+.end

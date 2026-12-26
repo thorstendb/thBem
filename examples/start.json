@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 10.0,
+    "height": 6.0
+  },
+  "electrodes": [
+    {
+      "id": "bottom",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": "bottom",
+      "center": 0.0,
+      "length": "full"
+    },
+    {
+      "id": "top",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": "top",
+      "center": 0.0,
+      "length": "full"
+    },
+    {
+      "id": "reference",
+      "role": "measure",
+      "place": "free",
+      "shape": "point",
+      "x": 0.0,
+      "y": 3.0
+    },
+    {
+      "id": "probe",
+      "role": "measure",
+      "place": "free",
+      "shape": "point",
+      "x": 0.0,
+      "y": 0.0
+    }
+  ],
+  "obstacles": [],
+  "reference": "reference"
+}

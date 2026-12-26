@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "rectangle",
+    "width": 10.0,
+    "height": 6.0
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": "bottom",
+      "center": 0.0,
+      "length": 4.0
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": "top",
+      "center": 0.0,
+      "length": 4.0
+    }
+  ],
+  "obstacles": []
+}

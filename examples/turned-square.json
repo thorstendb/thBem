@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "trough": {
+    "shape": "polygon",
+    "points": [
+      [
+        25.196152422706632,
+        -4.0
+      ],
+      [
+        17.0,
+        -1.803847577293368
+      ],
+      [
+        14.803847577293368,
+        -9.999999999999998
+      ],
+      [
+        23.0,
+        -12.196152422706632
+      ]
+    ]
+  },
+  "electrodes": [
+    {
+      "id": "supply1",
+      "role": "supply",
+      "voltage": 30.0,
+      "place": "edge",
+      "side": 1,
+      "center": 0.0,
+      "length": "full"
+    },
+    {
+      "id": "supply2",
+      "role": "supply",
+      "voltage": 0.0,
+      "place": "edge",
+      "side": 3,
+      "center": 0.0,
+      "length": "full"
+    }
+  ],
+  "obstacles": []
+}

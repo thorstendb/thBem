@@ -1,0 +1,4 @@
+* text=auto
+# Other readers of the format only accept LF.
+*.bem text eol=lf
+*.png binary

@@ -1,0 +1,216 @@
+// The real page in Chrome, operated with mouse and keyboard. Skipped where there is no Chrome.
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, beforeEach, describe, test } from "node:test";
+import type { EdgePlace, Electrode, Model, Point } from "../src/types.ts";
+import { Browser, chrome } from "./browser.ts";
+import { example } from "./examples.ts";
+import { program, startProgram } from "./program.ts";
+
+describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Chrome is not installed" : false }, () => {
+  let browser: Browser, stop = () => {};
+  const folder = mkdtempSync(join(tmpdir(), "thbem-files-"));
+
+  before(async () => {
+    const running = await startProgram();
+    stop = running.stop;
+    browser = await Browser.open(running.address);
+  });
+  after(() => {
+    browser?.close();
+    stop();
+    rmSync(folder, { recursive: true });
+  });
+
+  /** Waits until the lines belong to the model. */
+  const settle = () => browser.until(`document.getElementById("drawing").getAttribute("aria-busy") === "false"`);
+  /** The model as the program knows it, after the last change has arrived there. */
+  const model = async (): Promise<Model> => {
+    await settle();
+    return browser.read(`fetch("/model").then((r) => r.json())`);
+  };
+  /** `arrived` tells when the page has read the file. */
+  const open = async (name: string, text: string, arrived: string) => {
+    const path = join(folder, name);
+    writeFileSync(path, text);
+    const { root } = await browser.send("DOM.getDocument");
+    const { nodeId } = await browser.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
+    await browser.send("DOM.setFileInputFiles", { nodeId, files: [path] });
+    await browser.until(arrived);
+    await settle();
+  };
+  const names = (...ids: string[]) => `[...document.querySelectorAll("tbody td:first-child")].map((cell) => cell.textContent).join() === "${ids}"`;
+  beforeEach(async () => {
+    await open("other.json", JSON.stringify(example("block")), names("supply1", "supply2"));
+    await open("start.json", JSON.stringify(example("start")), names("bottom", "top", "reference", "probe"));
+    assert.deepEqual(await model(), example("start"));
+  });
+
+  /** Position of a model point on the screen */
+  const at = ([x, y]: Point): Promise<Point> => browser.read(`(() => {
+    const p = new DOMPoint(${x}, ${y}).matrixTransform(document.querySelector("#drawing g").getScreenCTM());
+    return [p.x, p.y];
+  })()`);
+  const drag = async (from: Point, to: Point) => { await browser.drag(await at(from), await at(to)); await settle(); };
+  const click = async (point: Point) => browser.click(await at(point));
+  const press = async (text: string) => { await browser.read(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).click()`); await settle(); };
+  const field = (label: string) => `[...document.querySelectorAll("#panel label")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).querySelector("input, select")`;
+  const enter = async (label: string, value: string) => {
+    await browser.read(`(() => {
+      const field = ${field(label)};
+      field.focus();
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event("input"));
+      field.dispatchEvent(new Event("change"));
+      field.blur();
+    })()`);
+    await settle();
+  };
+  const heading = () => browser.read<string>(`document.querySelectorAll("#panel h2")[1].textContent`);
+  const count = (selector: string) => browser.read<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
+  const electrode = async (id: string) => (await model()).electrodes.find((e) => e.id === id)!;
+
+  test("start: lines, electrodes and values", async () => {
+    assert.equal(await count(".equipotential"), 19);
+    assert.equal(await count(".field-line"), 20);
+    assert.equal(await count("[data-id]"), 4);
+    assert.equal(await browser.read(`[...document.querySelectorAll("tbody tr")].map((r) => r.innerText.replace(/\\s+/g, " ").trim()).join("; ")`),
+      "bottom 30.000 V 50.000; top 0.000 V −50.000; reference 0.000 V; probe 15.000 V");
+    assert.equal(await heading(), "Trough");
+  });
+
+  test("dragging the probe shows its voltage", async () => {
+    await drag([0, 0], [2, 1.5]);
+    const { x, y } = (await electrode("probe")) as Electrode & { x: number; y: number };
+    assert.ok(Math.abs(x - 2) < 0.02 && Math.abs(y - 1.5) < 0.02);
+    assert.match(await browser.read(`document.querySelector("tbody tr:last-child").innerText`), /7\.[45]\d\d V/);
+    assert.equal(await heading(), "Measuring electrode");
+  });
+
+  test("a click selects and changes nothing", async () => {
+    await click([3, -3]);
+    assert.equal(await heading(), "Supply electrode");
+    assert.equal(await browser.read(`${field("Voltage")}.value`), "30");
+    await click([2, 1]);
+    assert.equal(await heading(), "Trough");
+    assert.deepEqual(await model(), example("start"));
+    assert.equal(await browser.read(`document.getElementById("undo").disabled`), false, "opening the file can be undone");
+  });
+
+  test("the size of the trough, undo and redo", async () => {
+    const before = await browser.read<string>(`document.querySelector("#drawing g").getAttribute("transform")`);
+    await drag([5, 0], [6, 0]);
+    const wide = await model();
+    assert.deepEqual(wide.trough, { shape: "rectangle", width: 12, height: 6 });
+    assert.notEqual(await browser.read(`document.querySelector("#drawing g").getAttribute("transform")`), before, "the view fits again");
+    await browser.key("z", 2);
+    assert.deepEqual(await model(), example("start"));
+    await browser.key("z", 2 | 8);
+    assert.deepEqual(await model(), wide);
+  });
+
+  test("a new electrode, moved to the wall and made longer there", async () => {
+    await press("Supply");
+    const added = (await electrode("supply1")) as Electrode & { x: number; y: number };
+    assert.equal(added.place, "free");
+    await enter("Voltage", "12,5");
+    await drag([added.x, added.y], [-6, 0.5]);
+    const onWall = (await electrode("supply1")) as Electrode & EdgePlace;
+    assert.deepEqual([onWall.role === "supply" && onWall.voltage, onWall.place, onWall.side], [12.5, "edge", "left"]);
+    const length = Number(onWall.length);
+    await drag([-5, onWall.center + length / 2], [-5, onWall.center + length / 2 + 1]);
+    assert.ok(Math.abs(Number(((await electrode("supply1")) as EdgePlace).length) - length - 1) < 0.02);
+    await browser.key("Delete");
+    assert.equal((await model()).electrodes.length, 4);
+  });
+
+  test("an obstacle bends the lines, its shape and conductivity can be changed", async () => {
+    await press("Obstacle");
+    await enter("Conductivity", "8");
+    await enter("Shape", "rectangle");
+    await enter("Width", "2");
+    await enter("Angle", "30");
+    const { obstacles } = await model();
+    assert.equal(obstacles.length, 1);
+    assert.deepEqual({ ...obstacles[0], x: 0, y: 0, height: 0 }, { id: "obstacle1", shape: "rectangle", x: 0, y: 0, width: 2, height: 0, angle: 30, conductivity: 8 });
+    assert.equal(await count(".handle:not(.adds)"), 5);
+  });
+
+  test("errors mark the object and keep the lines", async () => {
+    await click([0, 0]);
+    await enter("Shape", "circle");
+    await enter("y", "2.9");
+    assert.match(await browser.read(`document.getElementById("message").textContent`), /probe/);
+    assert.equal(await browser.read(`document.getElementById("message").hidden`), false);
+    assert.ok((await count(".wrong")) >= 1);
+    assert.equal(await count(".equipotential"), 19);
+    assert.equal(await browser.read(`document.getElementById("export").disabled`), true);
+    await enter("y", "1");
+    assert.equal(await browser.read(`document.getElementById("message").hidden`), true);
+  });
+
+  test("corners of a free trough are dragged, added and removed", async () => {
+    await enter("Shape", "polygon");
+    await drag([-5, 3], [-3, 2]);
+    const { trough } = await model();
+    assert.ok(trough.shape === "polygon" && Math.abs(trough.points[3]![0] + 3) < 0.02 && trough.points.length === 4);
+    await drag([5, 0], [6, 0.5]);
+    const five = (await model()).trough;
+    assert.ok(five.shape === "polygon" && five.points.length === 5);
+    const corner = await at(five.points[2]!);
+    await browser.click(corner);
+    await browser.click(corner);
+    const again = (await model()).trough;
+    assert.ok(again.shape === "polygon" && again.points.length === 4);
+  });
+
+  test("lines can be hidden and adjusted", async () => {
+    await enter("Spacing", "5");
+    await enter("Number", "7");
+    assert.deepEqual((await model()).display, { spacing: 5, fieldLines: 7 });
+    assert.deepEqual([await count(".equipotential"), await count(".field-line")], [5, 7]);
+    await browser.read(`document.querySelectorAll("#panel input[type=checkbox]").forEach((box) => box.click())`);
+    assert.deepEqual([await count(".equipotential"), await count(".field-line")], [0, 0]);
+    await browser.read(`document.querySelectorAll("#panel input[type=checkbox]").forEach((box) => box.click())`);
+    await enter("Spacing", "");
+    assert.deepEqual((await model()).display, { fieldLines: 7 });
+  });
+
+  test("another reference and another name", async () => {
+    await enter("Voltages from", "probe");
+    assert.match(await browser.read(`document.querySelector("tbody tr").innerText`), /15\.000 V/);
+    await click([0, 0]);
+    await enter("Name", "needle");
+    const { reference, electrodes } = await model();
+    assert.deepEqual([reference, electrodes[3]!.id], ["needle", "needle"]);
+    assert.equal(await heading(), "Measuring electrode", "it stays selected");
+  });
+
+  test("files", async () => {
+    await open("hexagon.json", JSON.stringify(example("hexagon")), names("supply1", "supply2", "probe1"));
+    assert.deepEqual(await model(), example("hexagon"));
+    await open("broken.json", "{", `document.getElementById("message").textContent.includes("JSON")`);
+    assert.deepEqual(await model(), example("hexagon"));
+    await open("import.bem", readFileSync(new URL("../../examples/start.bem", import.meta.url), "utf8"), names("supply1", "supply2"));
+    assert.deepEqual((await model()).electrodes.map((e) => e.role === "supply" && e.voltage), [30, 0]);
+    assert.ok((await count(".equipotential")) > 5);
+  });
+
+  test("zoom with the wheel, moving the view, fit", async () => {
+    const transform = () => browser.read<string>(`document.querySelector("#drawing g").getAttribute("transform")`);
+    const before = await transform(), fixed = await at([1, 1]);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: fixed[0], y: fixed[1], deltaX: 0, deltaY: -200 });
+    await browser.until(`document.querySelector("#drawing g").getAttribute("transform") !== "${before}"`);
+    const after = await at([1, 1]);
+    assert.ok(Math.hypot(after[0] - fixed[0], after[1] - fixed[1]) < 1, "the mouse has whole pixels");
+    await drag([1.2, 1.2], [2, 2]);
+    assert.ok(Math.hypot(...(await at([1, 1]).then((p) => [p[0] - fixed[0], p[1] - fixed[1]]))) > 50);
+    assert.deepEqual(await model(), example("start"));
+    await press("Fit");
+    assert.equal(await transform(), before);
+  });
+
+  test("no errors in the console", () => assert.deepEqual(browser.errors, []));
+});
