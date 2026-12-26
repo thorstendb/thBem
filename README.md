@@ -70,6 +70,11 @@ curves become polygons.
 
 The method, all formulas and the file formats are described in [Implementation.md](Implementation.md) (German).
 
+## Versions
+
+Version numbers follow [Semantic Versioning](https://semver.org), starting with 0.5.0. Until 1.0.0, a new minor
+version may change the command line or the file formats. Programs you build yourself call themselves `0.0.0-dev`.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). thBem uses [cxxopts](https://github.com/jarro2783/cxxopts),

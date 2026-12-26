@@ -8,4 +8,4 @@ endif()
 
 add_executable(thbem main.cpp)
 target_link_libraries(thbem PRIVATE thbem_app thbem_options thbem_cxxopts)
-target_compile_definitions(thbem PRIVATE THBEM_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(thbem PRIVATE THBEM_VERSION="${THBEM_VERSION}")

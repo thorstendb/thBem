@@ -4,8 +4,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# The only place where the version number is written.
-project(thbem VERSION 0.1.0 LANGUAGES CXX)
+project(thbem LANGUAGES CXX)
+
+# Everything that is not a release is 0.0.0-dev. For a release the CI passes the name of the Git tag, for
+# example -D THBEM_VERSION=0.5.0. Numbers follow https://semver.org.
+set(THBEM_VERSION "0.0.0-dev" CACHE STRING "Version of the program")
 
 option(THBEM_USE_OPENBLAS "Solve with OpenBLAS instead of Apple's Accelerate" OFF)
 if(NOT APPLE)

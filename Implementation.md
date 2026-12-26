@@ -788,6 +788,28 @@ Systems.
 - Die Programme sind zunächst nicht signiert. macOS blockiert den Download deshalb beim ersten Start, und Windows zeigt eine
   Warnung. Die Anleitung erklärt den Ausweg, bei macOS `xattr -d com.apple.quarantine thbem`.
 
+### Versionen
+
+Die Versionsnummer folgt [Semantic Versioning 2.0.0](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`. Die erste Version ist
+0.5.0.
+
+| Stelle | Steigt bei | Beispiel |
+|---|---|---|
+| MAJOR | Änderungen, durch die Vorhandenes nicht mehr funktioniert | Option umbenannt, JSON-Dateien älterer Versionen nicht mehr lesbar |
+| MINOR | neuen Funktionen, alles Bisherige funktioniert weiter | neue Form, neue Option |
+| PATCH | Fehlerbehebungen ohne neue Funktion | falsche Linie, Absturz |
+
+- Als Schnittstelle zählt, worauf sich andere verlassen: Kommandozeile, JSON-Format von Modell und Ergebnis und die Dateien
+  `.bem` und `.dat`. Aussehen der GUI, Anfragen zwischen Browser und Programm und der Quellcode gehören nicht dazu.
+- **Solange MAJOR 0 ist**, darf auch eine neue MINOR-Version Vorhandenes ändern. Mit 1.0.0 gilt die Schnittstelle als stabil.
+- `version` im [JSON-Format](#dateiformat) ist eine eigene Nummer. Sie steigt nur, wenn sich das Format unverträglich ändert.
+- **Der Git-Tag bestimmt die Version**, z. B. `0.5.0`, ohne `v` davor. Vorabversionen heißen z. B. `0.5.0-rc.1`. Ein Tag wird
+  danach nicht mehr geändert, eine Korrektur ist eine neue Version.
+- Im Quellcode steht keine Versionsnummer, die man pflegen muss. Alles, was nicht aus einem Tag entsteht, also auch jeder
+  lokale Bau, heißt `0.0.0-dev`. Das ist nach Semver kleiner als jede echte Version. Der Release-Ablauf übergibt den Tag
+  beim Bauen mit `-D THBEM_VERSION=0.5.0`.
+- `thbem --version` gibt die Version aus.
+
 ### Bauen
 
 - CMake auf allen Systemen, mit je einer Voreinstellung in `CMakePresets.json`:
@@ -818,13 +840,13 @@ Noch nicht eingerichtet. Geplant sind zwei Abläufe:
 | Ablauf | Startet bei | Tut |
 |---|---|---|
 | `build.yml` | jedem Push und Pull Request | baut und testet auf allen drei Systemen |
-| `release.yml` | einem Tag wie `v1.2.3` | ruft `build.yml` auf, packt die Archive und legt das Release an |
+| `release.yml` | einem Tag wie `0.5.0` | ruft `build.yml` auf, packt die Archive und legt das Release an |
 
 - **Tests** auf jedem System: alle Module, alle [Testfälle](#testfälle) mit derselben erlaubten Abweichung und die
   Typprüfung der GUI. Zeiten werden nur ausgegeben, denn die Rechner von GitHub sind verschieden schnell.
 - **Das gepackte Archiv wird ebenfalls getestet:** auspacken, `--version`, Startaufbau rechnen (15 V in der Mitte),
   Port öffnen und die GUI abrufen.
-- Die Version steht nur in `CMakeLists.txt`. Passt der Tag nicht dazu, bricht `release.yml` ab.
+- Ist der Tag keine gültige Version nach Semver, bricht `release.yml` ab.
 - Schlägt ein System fehl, entsteht kein Release.
 - Das Release wird als Entwurf angelegt und von Hand veröffentlicht.
 
