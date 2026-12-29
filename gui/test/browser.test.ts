@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import type { EdgePlace, Electrode, Model, Point } from "../src/types.ts";
+import type { EdgePlace, Electrode, MagnetModel, Model, Models, Point } from "../src/types.ts";
 import { Browser, chrome } from "./browser.ts";
-import { example } from "./examples.ts";
+import { example, magnetExample } from "./examples.ts";
 import { program, startProgram } from "./program.ts";
 
 describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Chrome is not installed" : false }, () => {
@@ -26,11 +26,13 @@ describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Ch
 
   /** Waits until the lines belong to the model. */
   const settle = () => browser.until(`document.getElementById("drawing").getAttribute("aria-busy") === "false"`);
-  /** The model as the program knows it, after the last change has arrived there. */
-  const model = async (): Promise<Model> => {
+  /** The models as the program knows them, after the last change has arrived there. */
+  const models = async (): Promise<Models> => {
     await settle();
-    return browser.read(`fetch("/model").then((r) => r.json())`);
+    return browser.read(`fetch("/models").then((r) => r.json())`);
   };
+  const model = async (): Promise<Model> => (await models()).trough;
+  const magnets = async (): Promise<MagnetModel> => (await models()).magnets;
   const choose = async (name: string, text: string) => {
     const path = join(folder, name);
     writeFileSync(path, text);
@@ -221,6 +223,115 @@ describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Ch
     await new Promise((done) => setTimeout(done, 200));
     await browser.until(names("supply1", "supply2", "probe1"));
     assert.deepEqual(await model(), example("hexagon"));
+  });
+
+  // --- Magnets ---
+
+  const openMagnets = async () => {
+    await press("Magnets");
+    if (await browser.read(`document.querySelector("tbody td")?.textContent === "probe1"`)) await open("coil.json", JSON.stringify(magnetExample("coil")), names("inside", "outside"));
+    await open("magnets.json", JSON.stringify(magnetExample("start")), names("probe1"));
+  };
+
+  test("two tabs with their own model, steps and view", async () => {
+    await enter("Width", "11");
+    const transform = () => browser.read<string>(`document.querySelector("#drawing g").getAttribute("transform")`);
+    const mouse = await at([1, 1]);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: mouse[0], y: mouse[1], deltaX: 0, deltaY: -200 });
+    await click([0, 0]);
+    const before = await transform();
+    await openMagnets();
+    assert.deepEqual(await models(), { active: "magnets", trough: { ...example("start"), trough: { ...example("start").trough, width: 11 } }, magnets: magnetExample("start") });
+    assert.deepEqual([await count(".flux") > 20, await count(".equipotential"), await count("[role=tab][aria-selected=true]"), await heading()], [true, 0, 1, "Window"]);
+    assert.equal(await browser.read(`document.getElementById("export").hidden`), true, ".bem files describe a trough");
+    assert.match(await browser.read(`document.getElementById("accuracy").textContent`), /^Accurate to \d · 10⁻\S+ mT on average$/);
+
+    await press("Trough");
+    assert.deepEqual([await transform(), await heading(), (await models()).active], [before, "Measuring electrode", "trough"]);
+    assert.equal(await browser.read(`document.getElementById("export").hidden`), false);
+    await browser.key("z", 2);
+    assert.deepEqual([(await model()).trough, await magnets()], [example("start").trough, magnetExample("start")]);
+
+    await press("Magnets");
+    await browser.send("Page.reload");
+    await browser.until(`document.querySelector(".flux")`);
+    assert.equal(await heading(), "Window", "the tab is still open after loading the page again");
+  });
+
+  test("a file opens the tab it belongs to", async () => {
+    await openMagnets();
+    await open("hexagon.json", JSON.stringify(example("hexagon")), names("supply1", "supply2", "probe1"));
+    assert.equal((await models()).active, "trough");
+    await open("horseshoe.json", JSON.stringify(magnetExample("horseshoe")), `${names("probe1")} && document.querySelectorAll(".flux").length > 30`);
+    assert.deepEqual(await models(), { active: "magnets", trough: example("hexagon"), magnets: magnetExample("horseshoe") });
+    assert.equal(await count(".magnet path.north") + (await count(".magnet path.south")), 2);
+  });
+
+  test("a probe shows strength and direction of the field", async () => {
+    await openMagnets();
+    assert.match(await browser.read(`document.querySelector("tbody tr").innerText.replace(/\\s+/g, " ")`), /^probe1 258\.8 mT 0\.0°$/);
+    await drag([0, 0], [-4, 3]);
+    assert.match(await browser.read(`document.querySelector("tbody tr").innerText.replace(/\\s+/g, " ")`), /^probe1 \d+\.\d mT −?1[78]\d\.\d°$/, "above the magnet the field runs backwards");
+    assert.equal(await heading(), "Probe");
+  });
+
+  test("magnets, iron and wires are added and changed", async () => {
+    await openMagnets();
+    await press("Wire");
+    assert.equal(await heading(), "Wire");
+    await enter("Current", "-250");
+    assert.equal(await count(".wire path.sign"), 1, "a cross, the current flows away");
+    await press("Iron");
+    await enter("Permeability", "0");
+    await enter("Shape", "circle");
+    await press("Magnet");
+    await enter("Remanence", "0,4");
+    await enter("Shape", "circle");
+    await enter("Direction", "90");
+    const now = await magnets();
+    assert.equal(now.wires[0]!.current, -250);
+    assert.deepEqual([now.obstacles[1]!.shape, now.obstacles[1]!.permeability], ["circle", 0]);
+    const added = now.magnets[1]!;
+    assert.ok(added.shape === "circle" && added.remanence === 0.4 && added.direction === 90);
+    const handle = await browser.read<Point>(`(() => {
+      const mark = [...document.querySelectorAll(".handle")].find((h) => h.textContent === "Direction").querySelector(".hit").getBoundingClientRect();
+      return [mark.x + mark.width / 2, mark.y + mark.height / 2];
+    })()`);
+    await browser.drag(handle, await at([added.x - 3, added.y]));
+    await settle();
+    const turned = (await magnets()).magnets[1]!;
+    assert.ok(turned.shape === "circle" && Math.abs(turned.direction! - 180) < 1);
+    await browser.key("Delete");
+    assert.equal((await magnets()).magnets.length, 1);
+  });
+
+  test("a magnet is dragged, an overlap is an error", async () => {
+    await openMagnets();
+    await drag([-4, 0], [-4, 1]);
+    const moved = (await magnets()).magnets[0]!;
+    assert.ok(moved.shape === "rectangle" && Math.abs(moved.y - 1) < 0.02);
+    const lines = await count(".flux");
+    await drag([-4, 1], [2, 1]);
+    assert.match(await browser.read(`document.getElementById("message").textContent`), /magnet1.*iron1|iron1.*magnet1/);
+    assert.deepEqual([await count(".body.wrong"), await count(".flux")], [2, lines]);
+    await browser.key("z", 2);
+    await settle();
+    assert.equal(await browser.read(`document.getElementById("message").hidden`), true);
+  });
+
+  test("the window and the number of lines", async () => {
+    await openMagnets();
+    await click([-8, 4]);
+    await enter("Width", "24");
+    await enter("Number", "60");
+    const now = await magnets();
+    assert.deepEqual([now.window, now.display], [{ width: 24, height: 12 }, { lines: 60 }]);
+    assert.ok((await count(".flux")) > 50);
+    await browser.read(`document.querySelector("#panel input[type=checkbox]").click()`);
+    assert.deepEqual([await count(".flux"), await browser.read(`document.querySelector(".arrows").getAttribute("d")`)], [0, ""]);
+    await browser.read(`document.querySelector("#panel input[type=checkbox]").click()`);
+    await enter("Number", "");
+    assert.equal("display" in (await magnets()), false);
   });
 
   test("zoom with the wheel, moving the view, fit", async () => {

@@ -1,4 +1,4 @@
-// The only entrance to the core: takes a model and runs all steps one after the other. Everything
+// The entrance to the core for the trough: takes a model and runs all steps one after the other. Everything
 // that comes out is in the lengths of the model, and voltages are relative to the reference electrode.
 #pragma once
 

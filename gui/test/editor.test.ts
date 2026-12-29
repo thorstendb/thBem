@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { remove } from "../src/edit.ts";
-import { type Answer, Editor } from "../src/editor.ts";
+import { remove, troughKind } from "../src/trough/edit.ts";
+import { type Answer as AnyAnswer, Editor } from "../src/editor.ts";
 import type { Model, Result } from "../src/types.ts";
 import { example } from "./examples.ts";
 
+type Answer = AnyAnswer<Result>;
 const start = example("start");
 const sized = (width: number): Model => ({ ...start, trough: { shape: "rectangle", width, height: 6 } });
 const widthOf = (model: Model) => (model.trough.shape === "rectangle" ? model.trough.width : 0);
@@ -12,7 +13,7 @@ const result = (mean: number): Answer => ({ result: { version: 1, equipotentials
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("undo and redo, one step for one drag", async () => {
-  const editor = new Editor(sized(1), async () => result(0), () => {});
+  const editor = new Editor<Model, Result>(troughKind, sized(1), async () => result(0), () => {});
   const drag = {}, next = {};
   for (const width of [2, 3, 4]) editor.change(sized(width), drag);
   for (const width of [5, 6]) editor.change(sized(width), next);
@@ -34,7 +35,7 @@ test("undo and redo, one step for one drag", async () => {
 
 test("only one request at a time, then the latest model", async () => {
   const sent: number[] = [], waiting: ((answer: Answer) => void)[] = [];
-  const editor = new Editor(sized(1), (model) => { sent.push(widthOf(model)); return new Promise((done) => waiting.push(done)); }, () => {});
+  const editor = new Editor<Model, Result>(troughKind, sized(1), (model) => { sent.push(widthOf(model)); return new Promise((done) => waiting.push(done)); }, () => {});
   void editor.solve();
   for (const width of [2, 3, 4, 5]) editor.change(sized(width));
   assert.deepEqual(sent, [1]);
@@ -53,7 +54,7 @@ test("only one request at a time, then the latest model", async () => {
 
 test("the last valid result stays while there is an error", async () => {
   let answer = result(1);
-  const editor = new Editor(start, async () => answer, () => {});
+  const editor = new Editor<Model, Result>(troughKind, start, async () => answer, () => {});
   await editor.solve();
   answer = { failure: { code: "overlap", message: "…", objects: ["a"] } };
   editor.change(sized(2));
@@ -67,7 +68,7 @@ test("the last valid result stays while there is an error", async () => {
 });
 
 test("the selection ends with its object", () => {
-  const editor = new Editor(start, async () => result(0), () => {});
+  const editor = new Editor<Model, Result>(troughKind, start, async () => result(0), () => {});
   editor.select("probe");
   editor.change(remove(start, "probe"));
   assert.equal(editor.selected, null);

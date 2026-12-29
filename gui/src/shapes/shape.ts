@@ -2,7 +2,7 @@
 // module and an entry in index.ts, nothing else.
 import type { Point, Shape } from "../types.ts";
 
-/** A mark that can be dragged. `size` is the size of the trough and serves for smallest measures. */
+/** A mark that can be dragged. `size` is the size of the trough or window and serves for smallest measures. */
 export interface Handle<S> {
   at: Point;
   hint: string;
@@ -35,7 +35,7 @@ export interface ShapeModule<S extends Shape> {
   fields: Field<S>[];
 }
 
-/** Same limits as in the core, relative to the size of the trough. */
+/** Same limits as in the core, relative to the size of the trough or window. */
 export const minimumRadius = 1 / 1000;
 export const minimumThickness = 1 / 100;
 

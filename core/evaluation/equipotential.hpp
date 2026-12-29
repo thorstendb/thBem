@@ -18,4 +18,10 @@ struct Equipotential {
 /// voltage of the supply electrodes.
 std::vector<Equipotential> equipotentials(const Potential& potential, double reference, double spacing);
 
+struct VoltageRange {
+  double lowest = 0, highest = 0;
+};
+/// The same for any range.
+std::vector<Equipotential> equipotentials(const Potential& potential, double reference, double spacing, VoltageRange range);
+
 }  // namespace thbem

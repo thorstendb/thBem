@@ -1,15 +1,17 @@
-// Everything that can be done to a model. Each function returns a new model and leaves the old one as it is.
-import { add, between, boundingBox, closestPart, distance, dot, isInside, middle, scale, subtract, tidy, tidyPoint } from "./geometry.ts";
-import type { EdgePlace, Electrode, FreePlace, Model, Obstacle, Point, Shape, ShapeName } from "./types.ts";
+// Everything that can be done to the model of the trough. Each function returns a new model and leaves the old one as it is.
+import { add, distance, dot, middle, scale, subtract, tidy, tidyPoint } from "../geometry.ts";
+import { freeSpot, type Kind, newId } from "../kind.ts";
+import { convert, moduleOf, shapes } from "../shapes/index.ts";
+import type { Handle } from "../shapes/shape.ts";
+import type { EdgePlace, Electrode, FreePlace, Model, Obstacle, Point, Shape, ShapeName } from "../types.ts";
 import { closestOnWall, corners, edgeHandles, endsOf, isInTrough, moveOnEdge, nearestSide, placeAt, type Side, sideOf, sides, sizeOf, troughHandles } from "./trough.ts";
-import { convert, moduleOf, shapes } from "./shapes/index.ts";
-import type { Handle } from "./shapes/shape.ts";
 
 export type Item = Electrode | Obstacle;
 
 export const isElectrode = (item: Item): item is Electrode => "role" in item;
 export const isOnEdge = (item: Item): item is Electrode & EdgePlace => "place" in item && item.place === "edge";
-export const find = (model: Model, id: string | null): Item | undefined => [...model.electrodes, ...model.obstacles].find((item) => item.id === id);
+const itemsOf = (model: Model): Item[] => [...model.electrodes, ...model.obstacles];
+export const find = (model: Model, id: string | null): Item | undefined => itemsOf(model).find((item) => item.id === id);
 
 /** The shape alone, without id, voltage and so on. */
 export function shapeOf(item: (Electrode & FreePlace) | Obstacle): Shape {
@@ -47,42 +49,17 @@ export function rename(model: Model, id: string, name: string): Model {
 
 // --- New objects ---
 
-function newId(model: Model, name: string): string {
-  let number = 1;
-  while (find(model, name + number)) ++number;
-  return name + number;
-}
-
-/** The point with the most space around it, and how much that is. */
-function freeSpot(model: Model): { at: Point; space: number } {
-  const wall = corners(model.trough);
-  const outlines = [...model.electrodes, ...model.obstacles].flatMap((item) => (isOnEdge(item) ? [] : [moduleOf(shapeOf(item)).outline(shapeOf(item))]));
-  const gap = (point: Point, line: Point[]) =>
-    Math.min(...line.map((a, i) => { const b = line[(i + 1) % line.length]!; return distance(point, between(a, b, closestPart(point, a, b))); }));
-  const { center, width, height } = boundingBox(wall);
-  let best = { at: center, space: 0 };
-  const steps = 20;
-  for (let i = -steps + 1; i < steps; ++i) {
-    for (let j = -steps + 1; j < steps; ++j) {
-      const at = tidyPoint(add(center, [(i * width) / 2 / steps, (j * height) / 2 / steps]));
-      if (!isInside(wall, at) || outlines.some((outline) => outline.length > 2 && isInside(outline, at))) continue;
-      const space = Math.min(...[wall, ...outlines].map((line) => gap(at, line)));
-      if (space > best.space * 1.001) best = { at, space };
-    }
-  }
-  return best;
-}
-
 export type NewItem = "supply" | "measure" | "obstacle";
 
 export function insert(model: Model, kind: NewItem): { model: Model; id: string } {
-  const { at, space } = freeSpot(model);
+  const items = itemsOf(model);
+  const { at, space } = freeSpot(corners(model.trough), items.flatMap((item) => (isOnEdge(item) ? [] : [moduleOf(shapeOf(item)).outline(shapeOf(item))])));
   const width = tidy(Math.min(sizeOf(model.trough) / 8, space));
   if (kind === "obstacle") {
-    const id = newId(model, "obstacle");
+    const id = newId(items, "obstacle");
     return { id, model: { ...model, obstacles: [...model.obstacles, { id, ...shapes.circle.create(at, width, width), conductivity: 0 }] } };
   }
-  const id = newId(model, kind === "supply" ? "supply" : "probe");
+  const id = newId(items, kind === "supply" ? "supply" : "probe");
   const electrode: Electrode = kind === "supply"
     ? { id, role: "supply", voltage: 0, place: "free", ...shapes.circle.create(at, width / 2, width / 2) }
     : { id, role: "measure", place: "free", ...shapes.point.create(at, 0, 0) };
@@ -138,7 +115,7 @@ function snapToEdge(model: Model, shape: Shape, always = false): EdgePlace | und
   return placeAt(trough, nearest.side, moduleOf(shape).center(shape), tidy(Math.max(extent, size / 20)));
 }
 
-/** `reach` is the distance from which probes jump to the wall. */
+/** Probes jump to the wall from the distance `reach`. */
 export function moveItem(model: Model, id: string, by: Point, reach: number): Model {
   const item = find(model, id);
   if (!item) return model;
@@ -168,3 +145,5 @@ export function handlesOf(model: Model, id: string | null): Handle<Model>[] {
   const shape = shapeOf(item);
   return moduleOf(shape).handles(shape).map((handle) => wrap(handle, (changed) => withShape(item, changed)));
 }
+
+export const troughKind: Kind<Model, Item> = { find, replace, remove, rename, moveItem, handlesOf, frame: (model) => corners(model.trough) };

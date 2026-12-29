@@ -1,5 +1,5 @@
 # Everything except main(), so that the tests can use it.
-add_library(thbem_app STATIC json_format.cpp files.cpp server.cpp)
+add_library(thbem_app STATIC json_format.cpp magnet_json.cpp files.cpp server.cpp)
 target_link_libraries(thbem_app PUBLIC thbem_bem PRIVATE thbem_options thbem_page thbem_json thbem_httplib Threads::Threads)
 if(WIN32)
   target_link_libraries(thbem_app PRIVATE ws2_32)

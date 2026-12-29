@@ -5,7 +5,7 @@ import { minimumRadius, minimumThickness, type ShapeModule, xField, yField } fro
 const center = (s: ArcShape): Point => [s.x, s.y];
 const at = (s: ArcShape, radius: number, angle: number): Point => add(center(s), scale(direction(angle), radius));
 /** The angle between start and end, always positive. */
-const sweep = (s: ArcShape): number => positiveAngle(s.end - s.start) || 360;
+export const sweep = (s: Pick<ArcShape, "start" | "end">): number => positiveAngle(s.end - s.start) || 360;
 
 export const arc: ShapeModule<ArcShape> = {
   label: "Arc",

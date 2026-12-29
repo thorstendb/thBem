@@ -30,6 +30,9 @@ VoltageAndGradient circle_outside(Complex center, double radius, const std::vect
 /// Voltage inside a conducting circle with the waves u on its edge.
 VoltageAndGradient circle_inside(Complex center, double radius, const std::vector<double>& u, Complex P);
 
+/// Potential inside a wire whose surface has the flux q_0, section "Quellen". Outside it is circle_outside.
+VoltageAndGradient wire_inside(Complex center, double radius, double q0, Complex P);
+
 /// Sum of the waves at the angle phi.
 double wave_sum(const std::vector<double>& waves, double phi);
 

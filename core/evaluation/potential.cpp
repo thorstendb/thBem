@@ -43,7 +43,9 @@ VoltageAndGradient Potential::sum(int region, Complex P) const {
   if (region != 0) return total;
   for (std::size_t j = 0; j < geometry_.circles.size(); ++j) {
     const Circle& circle = geometry_.circles[j].circle;
-    const VoltageAndGradient part = circle_outside(circle.center, circle.radius, values_.circles[j].u, values_.circles[j].q, P);
+    const bool in_wire = geometry_.circles[j].condition == Condition::Wire && std::abs(P - circle.center) < circle.radius;
+    const VoltageAndGradient part = in_wire ? wire_inside(circle.center, circle.radius, values_.circles[j].q[0], P)
+                                            : circle_outside(circle.center, circle.radius, values_.circles[j].u, values_.circles[j].q, P);
     total.voltage += part.voltage;
     total.gradient += part.gradient;
   }

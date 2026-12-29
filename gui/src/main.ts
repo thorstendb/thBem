@@ -1,21 +1,16 @@
-// Start of the GUI: loads the model and connects its parts.
-import { Drawing, type Visible } from "./drawing.ts";
-import { remove } from "./edit.ts";
-import { Editor } from "./editor.ts";
-import { boundingBox } from "./geometry.ts";
-import { listenToMouse } from "./mouse.ts";
-import { Panel } from "./panel.ts";
-import { loadModel, openFile, solve } from "./server.ts";
-import { corners } from "./trough.ts";
-import type { Failure } from "./types.ts";
-import { View } from "./view.ts";
+// Start of the GUI: loads the models and connects the tabs with the page around them.
+import { magnetsTab } from "./magnets/tab.ts";
+import { loadModels, openFile } from "./server.ts";
+import type { Tab } from "./tab.ts";
+import { troughTab } from "./trough/tab.ts";
+import { type Failure, isMagnets, type Models } from "./types.ts";
 
 const get = <E extends Element>(id: string): E => document.getElementById(id) as unknown as E;
-const svg = get<SVGSVGElement>("drawing"), message = get<HTMLElement>("message"), accuracy = get<HTMLElement>("accuracy");
+const message = get<HTMLElement>("message"), accuracy = get<HTMLElement>("accuracy");
 const undo = get<HTMLButtonElement>("undo"), redo = get<HTMLButtonElement>("redo"), save = get<HTMLButtonElement>("save");
 const open = get<HTMLButtonElement>("open"), file = get<HTMLInputElement>("file"), exportBem = get<HTMLButtonElement>("export");
 
-const border = 72;  // pixels around the trough, for the labels
+type TabName = Models["active"];
 
 function showMessage(failure: Failure | null): void {
   message.textContent = failure?.message ?? "";
@@ -31,45 +26,43 @@ function download(name: string, content: Blob): void {
 }
 
 async function start(): Promise<void> {
-  const view = new View();
-  const drawing = new Drawing(svg, view);
-  const visible: Visible = { equipotentials: true, fieldLines: true };
-  const editor = new Editor(await loadModel(), solve, () => refresh());
-  const redraw = () => drawing.draw(editor, visible);
-  const panel = new Panel(get("panel"), editor, visible, redraw);
+  const models = await loadModels();
+  const tabs = {
+    trough: troughTab(models.trough, () => changed("trough")),
+    magnets: magnetsTab(models.magnets, () => changed("magnets")),
+  } satisfies Record<TabName, Tab>;
+  const buttons: Record<TabName, HTMLButtonElement> = { trough: get("show-trough"), magnets: get("show-magnets") };
+  let active: TabName | null = null;
+  const tab = (): Tab => tabs[active ?? "trough"];
 
-  function refresh(): void {
-    redraw();
-    panel.refresh();
-    showMessage(editor.failure);
-    document.body.classList.toggle("outdated", editor.failure !== null);
-    svg.setAttribute("aria-busy", String(editor.waiting));
-    undo.disabled = !editor.canUndo;
-    redo.disabled = !editor.canRedo;
-    exportBem.disabled = editor.failure !== null;
-    const mean = editor.result?.accuracy.mean;
-    accuracy.textContent = mean === undefined ? "" : `Accurate to ${mean.toExponential(0).replace("e-", " · 10⁻").replace(/\d+$/, (digits) => digits.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]!))} V on average`;
+  /** Everything around the drawing belongs to the active tab. */
+  function changed(name: TabName): void {
+    if (name !== active) return;
+    const { failure, canUndo, canRedo, accuracy: mean } = tab();
+    showMessage(failure);
+    document.body.classList.toggle("outdated", failure !== null);
+    undo.disabled = !canUndo;
+    redo.disabled = !canRedo;
+    exportBem.disabled = failure !== null;
+    accuracy.textContent = mean && `Accurate to ${mean} on average`;
   }
 
-  const resize = () => view.resize(svg.clientWidth, svg.clientHeight);
-  const fit = () => {
-    resize();
-    view.fit(boundingBox(corners(editor.model.trough)), border);
-    redraw();
-  };
-  /** After the trough was dragged it may no longer fit. */
-  const trough = { last: editor.model.trough };
-  const fitAfterDrag = () => {
-    if (editor.model.trough !== trough.last) fit();
-    trough.last = editor.model.trough;
-  };
-  listenToMouse(svg, editor, view, redraw, fitAfterDrag);
-  new ResizeObserver(() => fit()).observe(svg);
+  function show(name: TabName): void {
+    if (name === active) return;
+    active = name;
+    get("drawing").replaceWith(tabs[name].svg);
+    get("panel").replaceWith(tabs[name].panel);
+    for (const [other, button] of Object.entries(buttons)) button.setAttribute("aria-selected", String(other === name));
+    exportBem.hidden = name !== "trough";
+    void tabs[name].solve();  // the program also remembers which tab was used last
+    tabs[name].refresh();
+  }
+  for (const name of ["trough", "magnets"] as const) buttons[name].onclick = () => show(name);
 
-  undo.onclick = () => editor.undo();
-  redo.onclick = () => editor.redo();
-  get<HTMLButtonElement>("fit").onclick = fit;
-  save.onclick = () => download("model.json", new Blob([JSON.stringify(editor.model, null, 2) + "\n"], { type: "application/json" }));
+  undo.onclick = () => tab().undo();
+  redo.onclick = () => tab().redo();
+  get<HTMLButtonElement>("fit").onclick = () => tab().fit();
+  save.onclick = () => download(active === "magnets" ? "magnets.json" : "model.json", new Blob([tab().file], { type: "application/json" }));
   exportBem.onclick = async () => {
     const response = await fetch("/model.bem");
     if (response.ok) download("model.bem", await response.blob());
@@ -79,9 +72,13 @@ async function start(): Promise<void> {
   const load = async (chosen: File) => {
     try {
       const model = await openFile(chosen.name, await chosen.text());
-      editor.selected = null;
-      editor.change(model);
-      fitAfterDrag();
+      if (isMagnets(model)) {
+        show("magnets");
+        tabs.magnets.open(model);
+      } else {
+        show("trough");
+        tabs.trough.open(model);
+      }
     } catch (failure) {
       showMessage(failure as Failure);
     }
@@ -96,17 +93,14 @@ async function start(): Promise<void> {
   document.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     const command = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
-    if (command && key === "z") event.shiftKey ? editor.redo() : editor.undo();
-    else if (command && key === "y") editor.redo();
-    else if ((key === "delete" || key === "backspace") && editor.selected !== null) editor.change(remove(editor.model, editor.selected));
-    else if (key === "escape") editor.select(null);
-    else return;
+    if (command && key === "z") event.shiftKey ? tab().redo() : tab().undo();
+    else if (command && key === "y") tab().redo();
+    else if (key === "escape") tab().deselect();
+    else if (!(key === "delete" || key === "backspace") || !tab().removeSelected()) return;
     event.preventDefault();
   });
 
-  fit();
-  refresh();
-  await editor.solve();
+  show(models.active);
 }
 
 start().catch((failure: Failure) => showMessage(failure));

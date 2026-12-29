@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "kind": "magnets",
+  "window": {
+    "width": 20.0,
+    "height": 14.0
+  },
+  "magnets": [],
+  "obstacles": [
+    {
+      "id": "core",
+      "shape": "rectangle",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 9.0,
+      "height": 2.0,
+      "angle": 0.0,
+      "permeability": 1000.0
+    }
+  ],
+  "wires": [
+    {
+      "id": "top1",
+      "x": -3.0,
+      "y": 1.4,
+      "radius": 0.3,
+      "current": 200.0
+    },
+    {
+      "id": "top2",
+      "x": -1.5,
+      "y": 1.4,
+      "radius": 0.3,
+      "current": 200.0
+    },
+    {
+      "id": "top3",
+      "x": 0.0,
+      "y": 1.4,
+      "radius": 0.3,
+      "current": 200.0
+    },
+    {
+      "id": "top4",
+      "x": 1.5,
+      "y": 1.4,
+      "radius": 0.3,
+      "current": 200.0
+    },
+    {
+      "id": "top5",
+      "x": 3.0,
+      "y": 1.4,
+      "radius": 0.3,
+      "current": 200.0
+    },
+    {
+      "id": "bottom1",
+      "x": -3.0,
+      "y": -1.4,
+      "radius": 0.3,
+      "current": -200.0
+    },
+    {
+      "id": "bottom2",
+      "x": -1.5,
+      "y": -1.4,
+      "radius": 0.3,
+      "current": -200.0
+    },
+    {
+      "id": "bottom3",
+      "x": 0.0,
+      "y": -1.4,
+      "radius": 0.3,
+      "current": -200.0
+    },
+    {
+      "id": "bottom4",
+      "x": 1.5,
+      "y": -1.4,
+      "radius": 0.3,
+      "current": -200.0
+    },
+    {
+      "id": "bottom5",
+      "x": 3.0,
+      "y": -1.4,
+      "radius": 0.3,
+      "current": -200.0
+    }
+  ],
+  "probes": [
+    {
+      "id": "inside",
+      "x": 0.0,
+      "y": 0.0
+    },
+    {
+      "id": "outside",
+      "x": 7.0,
+      "y": 0.0
+    }
+  ],
+  "display": {
+    "lines": 40
+  }
+}

@@ -10,17 +10,21 @@
 <body>
 <header>
   <h1>thBem</h1>
+  <div role="tablist">
+    <button type="button" role="tab" id="show-trough" aria-controls="drawing" title="Electric field in an electrolytic trough">Trough</button>
+    <button type="button" role="tab" id="show-magnets" aria-controls="drawing" title="Magnetic field of magnets and wires">Magnets</button>
+  </div>
   <button type="button" id="open" title="Open a model (.json) or import a .bem file">Open…</button>
   <button type="button" id="save" title="Save the model as a .json file">Save</button>
   <button type="button" id="export" title="Export the geometry as a .bem file">Export .bem</button>
   <span class="gap"></span>
   <button type="button" id="undo" title="Ctrl+Z">Undo</button>
   <button type="button" id="redo" title="Ctrl+Shift+Z">Redo</button>
-  <button type="button" id="fit" title="Show the whole trough">Fit</button>
+  <button type="button" id="fit" title="Show everything">Fit</button>
   <input type="file" id="file" accept=".json,.bem" hidden>
 </header>
 <main>
-  <svg id="drawing" role="application" aria-label="Trough with electrodes and lines"></svg>
+  <svg id="drawing"></svg>
   <p id="message" role="alert" hidden></p>
   <p id="accuracy"></p>
 </main>

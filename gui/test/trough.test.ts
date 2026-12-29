@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closestPart, distance, middle, scale, subtract } from "../src/geometry.ts";
-import { convertTrough, corners, edgeHandles, endsOf, moveOnEdge, reshape, sides, troughFields, troughHandles } from "../src/trough.ts";
+import { convertTrough, corners, edgeHandles, endsOf, moveOnEdge, reshape, sides, troughFields, troughHandles } from "../src/trough/trough.ts";
 import type { EdgePlace, Electrode, Model, Point, Trough } from "../src/types.ts";
 import { example } from "./examples.ts";
 

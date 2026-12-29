@@ -7,6 +7,7 @@
 #include "core/error.hpp"
 #include "core/formulas/circle.hpp"
 #include "core/parallel.hpp"
+#include "core/solver/surface_current.hpp"
 
 namespace thbem {
 namespace {
@@ -25,11 +26,13 @@ std::vector<CollocationPoint> collocation_points(const Geometry& geometry, const
   for (std::size_t j = 0; j < mesh.panels.size(); ++j) {
     const Panel& panel = mesh.panels[j];
     const Edge& edge = geometry.edges[panel.edge];
+    if (edge.condition == Condition::Magnet) continue;
     for (double x : mesh.gauss.x) points.push_back({point_at_x(panel.shape, x), 0, static_cast<int>(j), -1, x});
     if (edge.condition != Condition::Interface) continue;
     for (double x : mesh.gauss.x) points.push_back({point_at_x(panel.shape, x), edge.region, static_cast<int>(j), -1, x});
   }
   for (std::size_t j = 0; j < mesh.waves.size(); ++j) {
+    if (geometry.circles[j].condition == Condition::Wire) continue;
     const Circle& circle = geometry.circles[j].circle;
     for (int i = 0; i < wave_count(mesh.waves[j]); ++i)
       points.push_back({circle.center + std::polar(circle.radius, collocation_angle(i, mesh.waves[j])), 0, -1, static_cast<int>(j), 0});
@@ -40,11 +43,24 @@ std::vector<CollocationPoint> collocation_points(const Geometry& geometry, const
 /// q_k = -sigma k / R u_k at the edge of a conducting circle, for the wave with the given number.
 double flux_per_voltage(const CircleEdge& circle, int wave) { return -circle.conductivity * ((wave + 1) / 2) / circle.circle.radius; }
 
+/// Known flux on the surface of a wire
+double flux_of_wire(const CircleEdge& wire) { return wire.current / (2 * pi * wire.circle.radius); }
+
+/// Known flux on every panel of a magnet, zero for all other panels
+std::vector<RealRow> known_fluxes(const Geometry& geometry, const Mesh& mesh) {
+  std::vector<RealRow> known;
+  for (const Panel& panel : mesh.panels) {
+    const Edge& edge = geometry.edges[panel.edge];
+    known.push_back(edge.condition == Condition::Magnet ? surface_current(panel.shape, geometry.magnets[edge.magnet], mesh.p) : RealRow{});
+  }
+  return known;
+}
+
 /// Fills one row of the matrix.
 class Row {
  public:
-  Row(const Geometry& geometry, const Mesh& mesh, const Unknowns& unknowns, LinearSystem& system, int row, const CollocationPoint& point)
-      : geometry_(geometry), mesh_(mesh), unknowns_(unknowns), system_(system), row_(row), point_(point) {}
+  Row(const Geometry& geometry, const Mesh& mesh, const Unknowns& unknowns, const std::vector<RealRow>& known, LinearSystem& system, int row, const CollocationPoint& point)
+      : geometry_(geometry), mesh_(mesh), unknowns_(unknowns), known_(known), system_(system), row_(row), point_(point) {}
 
   void fill() {
     for (std::size_t j = 0; j < mesh_.panels.size(); ++j) {
@@ -85,6 +101,12 @@ class Row {
         for (int k = 0; k < p; ++k) at(first + k) = -S[k];
         at(unknowns_.electrode[edge.electrode]) += D[0];
         break;
+      case Condition::Magnet:
+        for (int k = 0; k < p; ++k) system_.right_side[row_] += S[k] * known_[j][k];
+        break;
+      case Condition::Wire:
+      case Condition::Window:
+        break;  // no edge of a panel
     }
   }
 
@@ -107,12 +129,19 @@ class Row {
       case Condition::Interface:
         for (int k = 0; k < count; ++k) at(first + k) = D[k] - flux_per_voltage(circle, k) * S[k];
         break;
+      case Condition::Wire:
+        system_.right_side[row_] += S[0] * flux_of_wire(circle);
+        break;
+      case Condition::Magnet:
+      case Condition::Window:
+        break;  // no circles
     }
   }
 
   const Geometry& geometry_;
   const Mesh& mesh_;
   const Unknowns& unknowns_;
+  const std::vector<RealRow>& known_;
   LinearSystem& system_;
   int row_;
   const CollocationPoint& point_;
@@ -126,12 +155,12 @@ Unknowns number_unknowns(const Geometry& geometry, const Mesh& mesh) {
   for (const Panel& panel : mesh.panels) {
     const Edge& edge = geometry.edges[panel.edge];
     unknowns.panel.push_back(unknowns.count);
-    unknowns.count += edge.condition == Condition::Interface ? 2 * mesh.p : mesh.p;
+    unknowns.count += edge.condition == Condition::Magnet ? 0 : edge.condition == Condition::Interface ? 2 * mesh.p : mesh.p;
     electrodes = std::max(electrodes, edge.electrode + 1);
   }
-  for (int M : mesh.waves) {
+  for (std::size_t j = 0; j < mesh.waves.size(); ++j) {
     unknowns.circle.push_back(unknowns.count);
-    unknowns.count += wave_count(M);
+    if (geometry.circles[j].condition != Condition::Wire) unknowns.count += wave_count(mesh.waves[j]);
   }
   unknowns.electrode.assign(electrodes, -1);
   for (const Panel& panel : mesh.panels) {
@@ -146,7 +175,8 @@ LinearSystem make_equations(const Geometry& geometry, const Mesh& mesh, const Un
     throw Error("too_fine", "The arrangement needs too many unknowns. Increase narrow gaps or remove objects.");
   LinearSystem system(unknowns.count);
   const std::vector<CollocationPoint> points = collocation_points(geometry, mesh);
-  parallel_for(static_cast<int>(points.size()), 16, [&](int row) { Row(geometry, mesh, unknowns, system, row, points[row]).fill(); });
+  const std::vector<RealRow> known = known_fluxes(geometry, mesh);
+  parallel_for(static_cast<int>(points.size()), 16, [&](int row) { Row(geometry, mesh, unknowns, known, system, row, points[row]).fill(); });
 
   // One more row per measuring electrode: no current in total, so the sum of all q_0 is zero.
   for (std::size_t j = 0; j < mesh.panels.size(); ++j) {
@@ -163,6 +193,7 @@ BoundaryValues make_boundary_values(const Geometry& geometry, const Mesh& mesh, 
     values.electrode_voltage[electrode] = voltage;
   };
 
+  const std::vector<RealRow> known = known_fluxes(geometry, mesh);
   for (std::size_t j = 0; j < mesh.panels.size(); ++j) {
     const Edge& edge = geometry.edges[mesh.panels[j].edge];
     const double* own = solution.data() + unknowns.panel[j];
@@ -181,6 +212,12 @@ BoundaryValues make_boundary_values(const Geometry& geometry, const Mesh& mesh, 
         std::copy_n(own, mesh.p, panel.u.begin());
         std::copy_n(own + mesh.p, mesh.p, panel.q.begin());
         break;
+      case Condition::Magnet:
+        panel.q = known[j];
+        break;
+      case Condition::Wire:
+      case Condition::Window:
+        break;  // no edge of a panel
     }
     values.panels.push_back(panel);
   }
@@ -188,6 +225,10 @@ BoundaryValues make_boundary_values(const Geometry& geometry, const Mesh& mesh, 
   for (std::size_t j = 0; j < mesh.waves.size(); ++j) {
     const CircleEdge& edge = geometry.circles[j];
     const int count = wave_count(mesh.waves[j]);
+    if (edge.condition == Condition::Wire) {
+      values.circles.push_back({{0}, {flux_of_wire(edge)}});
+      continue;
+    }
     const std::vector<double> own(solution.begin() + unknowns.circle[j], solution.begin() + unknowns.circle[j] + count);
     BoundaryValues::OnCircle circle{std::vector<double>(count), std::vector<double>(count)};
     if (edge.electrode >= 0) {
@@ -209,7 +250,8 @@ BoundaryValues make_boundary_values(const Geometry& geometry, const Mesh& mesh, 
 
 BoundaryValues solve_boundary(const Geometry& geometry, const Mesh& mesh) {
   const Unknowns unknowns = number_unknowns(geometry, mesh);
-  const std::vector<double> solution = solve(make_equations(geometry, mesh, unknowns));
+  // Magnets and wires alone need no equations.
+  const std::vector<double> solution = unknowns.count > 0 ? solve(make_equations(geometry, mesh, unknowns)) : std::vector<double>();
   return make_boundary_values(geometry, mesh, unknowns, solution);
 }
 

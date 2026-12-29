@@ -67,8 +67,8 @@ bool passes_through(Complex a, Complex b, Complex center, double half) {
 
 class LineFinder {
  public:
-  LineFinder(const Potential& potential, double reference, double spacing)
-      : potential_(potential), geometry_(potential.geometry()), reference_(reference), spacing_(spacing),
+  LineFinder(const Potential& potential, double reference, double spacing, VoltageRange range)
+      : potential_(potential), geometry_(potential.geometry()), reference_(reference), spacing_(spacing), range_(range),
         columns_(cells_along(geometry_.width)), rows_(cells_along(geometry_.height)) {}
 
   std::vector<Equipotential> run() {
@@ -86,16 +86,10 @@ class LineFinder {
   double voltage_of(int level) const { return reference_ + level * spacing_; }
 
   void find_levels() {
-    double lowest = std::numeric_limits<double>::infinity(), highest = -lowest;
-    const auto include = [&](Condition condition, double voltage) {
-      if (condition == Condition::Supply) lowest = std::min(lowest, voltage), highest = std::max(highest, voltage);
-    };
-    for (const Edge& edge : geometry_.edges) include(edge.condition, edge.voltage);
-    for (const CircleEdge& circle : geometry_.circles) include(circle.condition, circle.voltage);
     // The lines of the lowest and the highest voltage are the electrodes themselves.
     const double margin = 1e-6 * spacing_;
-    first_level_ = static_cast<int>(std::ceil((lowest + margin - reference_) / spacing_));
-    last_level_ = static_cast<int>(std::floor((highest - margin - reference_) / spacing_));
+    first_level_ = static_cast<int>(std::ceil((range_.lowest + margin - reference_) / spacing_));
+    last_level_ = static_cast<int>(std::floor((range_.highest - margin - reference_) / spacing_));
   }
 
   /// Every point is on one of two sides of a line. The tolerance avoids lines jumping around nodes on them.
@@ -177,6 +171,7 @@ class LineFinder {
     for (const CircleEdge& edge : geometry_.circles)
       if (std::abs(std::abs(center - edge.circle.center) - edge.circle.radius) < reach || std::abs(center - edge.circle.center) < reach) return true;
     for (const Loop& loop : geometry_.loops) {
+      if (geometry_.edges[loop.first].condition == Condition::Window) continue;
       if (center.real() < loop.low.real() - half || center.real() > loop.high.real() + half || center.imag() < loop.low.imag() - half || center.imag() > loop.high.imag() + half) continue;
       for (int i = loop.first; i < loop.first + loop.count; ++i) {
         const Curve& curve = geometry_.edges[i].curve;
@@ -490,6 +485,7 @@ class LineFinder {
   const Potential& potential_;
   const Geometry& geometry_;
   double reference_, spacing_;
+  VoltageRange range_;
   int first_level_ = 0, last_level_ = -1;
   int columns_, rows_;  // of the coarse grid
 
@@ -507,8 +503,18 @@ class LineFinder {
 
 }  // namespace
 
+std::vector<Equipotential> equipotentials(const Potential& potential, double reference, double spacing, VoltageRange range) {
+  return LineFinder(potential, reference, spacing, range).run();
+}
+
 std::vector<Equipotential> equipotentials(const Potential& potential, double reference, double spacing) {
-  return LineFinder(potential, reference, spacing).run();
+  VoltageRange range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+  const auto include = [&](Condition condition, double voltage) {
+    if (condition == Condition::Supply) range = {std::min(range.lowest, voltage), std::max(range.highest, voltage)};
+  };
+  for (const Edge& edge : potential.geometry().edges) include(edge.condition, edge.voltage);
+  for (const CircleEdge& circle : potential.geometry().circles) include(circle.condition, circle.voltage);
+  return equipotentials(potential, reference, spacing, range);
 }
 
 }  // namespace thbem

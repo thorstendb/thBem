@@ -13,6 +13,8 @@
   --probe: #f47230;
   --insulator: #d9d9d9;
   --conductor: #7a7a7a;
+  --north: #dc3c3d;
+  --south: #2f9e5b;
   --critical: #dc3c3d;
   --accent: #6a4ce2;
 }
@@ -31,6 +33,8 @@
     --probe: #e76624;
     --insulator: #303030;
     --conductor: #8a8a8a;
+    --north: #d24a48;
+    --south: #2c9457;
     --accent: #9887ef;
   }
 }
@@ -50,6 +54,11 @@ body {
 header { grid-area: header; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--hairline); }
 h1 { margin: 0 12px 0 0; font-size: 16px; font-weight: 650; }
 .gap { flex: 1; }
+[role="tablist"] { display: flex; margin-right: 12px; }
+[role="tab"] { border-radius: 0; }
+[role="tab"]:first-child { border-radius: 6px 0 0 6px; margin-right: -1px; }
+[role="tab"]:last-child { border-radius: 0 6px 6px 0; }
+[role="tab"][aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 button, input, select {
   font: inherit;
   color: inherit;
@@ -72,7 +81,7 @@ section:last-child { border-bottom: 0; }
 h2 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
 aside p { margin: 8px 0 0; color: var(--ink-2); font-size: 13px; }
 .row { display: flex; gap: 6px; }
-.row button { flex: 1; }
+.row button { flex: 1; padding-inline: 4px; }
 label { display: grid; grid-template-columns: 96px 1fr 50px; align-items: center; gap: 6px; margin: 5px 0; }
 label select { grid-column: 2 / -1; }
 label span { color: var(--ink-2); }
@@ -99,13 +108,15 @@ main { grid-area: main; position: relative; overflow: hidden; }
 #accuracy { position: absolute; left: 12px; bottom: 8px; margin: 0; font-size: 12px; color: var(--ink-2); pointer-events: none; }
 
 #drawing path { vector-effect: non-scaling-stroke; }
-.trough { fill: var(--surface); stroke: var(--wall); stroke-width: 1.5px; }
+.frame { fill: var(--surface); stroke: var(--wall); stroke-width: 1.5px; }
 .equipotential path { fill: none; stroke: color-mix(in oklab, var(--high) var(--part), var(--low)); stroke-width: 1.5px; }
 .equipotential:hover path:first-child { stroke-width: 3px; }
 .equipotential .hit { stroke: transparent; stroke-width: 10px; }
 .field-line { fill: none; stroke: var(--field); stroke-width: 1px; pointer-events: none; }
+.flux { fill: none; stroke: color-mix(in oklab, var(--high) 50%, var(--low)); stroke-width: 1.2px; pointer-events: none; }
+.arrows { fill: color-mix(in oklab, var(--high) 50%, var(--low)); pointer-events: none; }
 /* The model has an error, lines and values belong to an older one. */
-.outdated .equipotential, .outdated .field-line { opacity: 0.35; }
+.outdated .equipotential, .outdated .field-line, .outdated .flux, .outdated .arrows, .outdated .needle { opacity: 0.35; }
 .outdated tbody, .outdated #accuracy { opacity: 0.45; }
 
 .obstacle { fill: color-mix(in oklab, var(--conductor) var(--part), var(--insulator)); fill-opacity: 0.55; stroke: var(--wall); stroke-width: 1px; }
@@ -114,6 +125,17 @@ main { grid-area: main; position: relative; overflow: hidden; }
 .supply.unknown { fill: none; stroke: var(--critical); stroke-dasharray: 4 3; }
 .measure { fill: var(--probe); stroke: var(--surface); stroke-width: 2px; }
 .measure.edge { stroke: var(--probe); }
+.magnet { fill-opacity: 0.55; stroke: var(--wall); stroke-width: 1px; }
+.magnet path.north { fill: var(--north); stroke: none; }
+.magnet path.south { fill: var(--south); stroke: none; }
+.magnet stop.north { stop-color: var(--north); }
+.magnet stop.south { stop-color: var(--south); }
+.magnet path.outline:not([fill]) { fill: none; }
+.wire { fill: var(--surface); stroke: var(--ink); stroke-width: 1px; }
+.wire .sign { stroke-width: 1.5px; }
+.wire circle.sign { fill: var(--ink); stroke: none; }
+.needle { stroke: var(--probe); stroke-width: 2.5px; pointer-events: none; }
+.needle.head { fill: var(--probe); stroke: none; }
 .edge { stroke-width: 7px; }
 [data-id] { cursor: move; }
 [data-id].selected.body, [data-id].selected.point { stroke: var(--accent); stroke-width: 2px; }
@@ -123,6 +145,7 @@ main { grid-area: main; position: relative; overflow: hidden; }
 
 .label { fill: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; pointer-events: none; }
 .label.measured { font-weight: 650; }
+.pole { fill: var(--ink); font-size: 15px; font-weight: 700; pointer-events: none; }
 .handle { cursor: pointer; }
 .handle circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2px; }
 .handle.adds circle { fill: var(--accent); stroke-width: 0; }

@@ -45,6 +45,28 @@ TEST(values_on_the_circle_are_the_limit_from_outside) {
   }
 }
 
+/// The current of a wire is spread evenly over its area, which is integrated here numerically.
+TEST(inside_a_wire) {
+  const double q0 = 1.7, current = 2 * pi * radius * q0;
+  const Complex P = center + Complex(0.1, 0.2);
+  const double r = std::abs(P - center);
+  // A ring of radius s has the same potential everywhere inside of it, outside it acts like its center.
+  const double expected = test::integrate([&](double t) {
+    const double s = radius * (1 + t) / 2;
+    return -std::log(std::max(r, s)) / (2 * pi) * current * 2 * s / (radius * radius) * radius / 2;
+  });
+  const VoltageAndGradient result = wire_inside(center, radius, q0, P);
+  CHECK_NEAR(result.voltage, expected, 1e-4);  // the integrand has a kink
+  const double step = 1e-5;
+  const auto voltage = [&](Complex Q) { return wire_inside(center, radius, q0, Q).voltage; };
+  CHECK_NEAR(result.gradient.real(), (voltage(P + step) - voltage(P - step)) / (2 * step), 1e-9);
+  CHECK_NEAR(result.gradient.imag(), (voltage(P + Complex(0, step)) - voltage(P - Complex(0, step))) / (2 * step), 1e-9);
+  const Complex edge = center + std::polar(radius, 0.7);
+  const VoltageAndGradient outside = circle_outside(center, radius, {0}, {q0}, edge), inside = wire_inside(center, radius, q0, edge);
+  CHECK_NEAR(inside.voltage, outside.voltage, 1e-14);
+  CHECK_NEAR(std::abs(inside.gradient - outside.gradient), 0, 1e-14);
+}
+
 TEST(sum_outside_agrees_with_the_single_waves) {
   std::vector<double> u, q, S(wave_count(M)), D(wave_count(M));
   for (int i = 0; i < wave_count(M); ++i) u.push_back(0.3 * i - 1), q.push_back(2 - 0.7 * i);

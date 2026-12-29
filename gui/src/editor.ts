@@ -1,35 +1,37 @@
-// The state of the GUI: model, selection, last result and the steps for undo. Whoever changes the model does
+// The state of a tab: model, selection, last result and the steps for undo. Whoever changes the model does
 // it here; drawing, panel and a new calculation follow from that.
-import { find } from "./edit.ts";
-import type { Failure, Model, Result } from "./types.ts";
+import type { Kind } from "./kind.ts";
+import type { Failure } from "./types.ts";
 
-export type Answer = { result: Result } | { failure: Failure };
+export type Answer<R> = { result: R } | { failure: Failure };
 
-export class Editor {
-  model: Model;
-  /** null: the trough */
+export class Editor<M, R> {
+  readonly kind: Kind<M>;
+  model: M;
+  /** null: the trough or window */
   selected: string | null = null;
   /** The last valid result. It stays while the model has an error. */
-  result: Result | null = null;
+  result: R | null = null;
   failure: Failure | null = null;
   /** The result belongs to an older model. */
   waiting = false;
 
-  #past: Model[] = [];
-  #future: Model[] = [];
+  #past: M[] = [];
+  #future: M[] = [];
   #step: unknown = undefined;
   #solving = false;
-  readonly #solve: (model: Model) => Promise<Answer>;
+  readonly #solve: (model: M) => Promise<Answer<R>>;
   readonly #changed: () => void;
 
-  constructor(model: Model, solve: (model: Model) => Promise<Answer>, changed: () => void) {
+  constructor(kind: Kind<M>, model: M, solve: (model: M) => Promise<Answer<R>>, changed: () => void) {
+    this.kind = kind;
     this.model = model;
     this.#solve = solve;
     this.#changed = changed;
   }
 
   /** Changes with the same `step`, for example all of one drag, are undone together. */
-  change(model: Model, step: unknown = undefined): void {
+  change(model: M, step: unknown = undefined): void {
     if (model === this.model) return;
     if (step === undefined || step !== this.#step) this.#past.push(this.model);
     this.#step = step;
@@ -49,7 +51,7 @@ export class Editor {
   undo(): void { this.#travel(this.#past, this.#future); }
   redo(): void { this.#travel(this.#future, this.#past); }
 
-  #travel(from: Model[], to: Model[]): void {
+  #travel(from: M[], to: M[]): void {
     const model = from.pop();
     if (!model) return;
     to.push(this.model);
@@ -57,9 +59,9 @@ export class Editor {
     this.#set(model);
   }
 
-  #set(model: Model): void {
+  #set(model: M): void {
     this.model = model;
-    if (!find(model, this.selected)) this.selected = null;
+    if (!this.kind.find(model, this.selected)) this.selected = null;
     this.waiting = true;
     this.#changed();
     void this.solve();

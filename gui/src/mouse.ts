@@ -1,21 +1,20 @@
 // Selecting, dragging and zooming with mouse, pen or finger.
-import { find, handlesOf, moveItem } from "./edit.ts";
 import type { Editor } from "./editor.ts";
-import { add, distance, subtract } from "./geometry.ts";
+import { add, distance, longerSide, subtract } from "./geometry.ts";
 import type { Handle } from "./shapes/shape.ts";
-import { sizeOf } from "./trough.ts";
-import type { Model, Point } from "./types.ts";
+import type { Point } from "./types.ts";
 import type { View } from "./view.ts";
 
 /** Every drag starts from the model at its beginning, so moving back restores everything. */
-type Drag = { kind: "handle"; handle: Handle<Model> } | { kind: "item"; id: string } | { kind: "view" };
+type Drag<M> = { kind: "handle"; handle: Handle<M> } | { kind: "item"; id: string } | { kind: "view" };
 
 const clickRadius = 3;           // pixels that the mouse may move during a click
 const doubleClickTime = 400;     // milliseconds
-const probeReach = 8;            // pixels from which probes jump to the wall
+const reach = 8;                 // pixels from which objects jump to a border
 
-export function listenToMouse(svg: SVGSVGElement, editor: Editor, view: View, redraw: () => void, dragEnded: () => void): void {
-  let drag: Drag | null = null;
+export function listenToMouse<M, R>(svg: SVGSVGElement, editor: Editor<M, R>, view: View, redraw: () => void, dragEnded: () => void): void {
+  const { find, handlesOf, moveItem, frame } = editor.kind;
+  let drag: Drag<M> | null = null;
   let start: Point = [0, 0], last: Point = [0, 0], model = editor.model, moved = false, pointer = 0;
   let lastClick = { handle: -1, time: 0 };
 
@@ -61,9 +60,9 @@ export function listenToMouse(svg: SVGSVGElement, editor: Editor, view: View, re
       view.pan(subtract(now, last));
       redraw();
     } else if (drag.kind === "handle") {
-      editor.change(drag.handle.drag(view.round(add(drag.handle.at, by)), sizeOf(model.trough)), drag);
+      editor.change(drag.handle.drag(view.round(add(drag.handle.at, by)), longerSide(frame(model))), drag);
     } else if (find(model, drag.id)) {
-      editor.change(moveItem(model, drag.id, view.round(by), view.toLength(probeReach)), drag);
+      editor.change(moveItem(model, drag.id, view.round(by), view.toLength(reach)), drag);
     }
     last = now;
   });

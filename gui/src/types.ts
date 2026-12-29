@@ -1,5 +1,6 @@
-// The JSON format of model, result and errors. It is described a second time in app/json_format.cpp.
-// Meaning of all fields: sections "Dateiformat" and "Ergebnis" of the specification.
+// The JSON format of models, results and errors. It is described a second time in app/json_format.cpp and
+// app/magnet_json.cpp. Meaning of all fields: sections "Dateiformat", "Ergebnis" and "Dateiformat im
+// Magnetfeld" of the specification.
 
 export type Point = [x: number, y: number];
 
@@ -11,6 +12,8 @@ export interface ArcShape { shape: "arc"; x: number; y: number; radius: number; 
 export interface PolygonShape { shape: "polygon"; points: Point[] }
 export type Shape = PointShape | CircleShape | RodShape | RectangleShape | ArcShape | PolygonShape;
 export type ShapeName = Shape["shape"];
+
+// --- Trough ---
 
 export interface RectangleTrough { shape: "rectangle"; width: number; height: number; x?: number; y?: number }
 export interface PolygonTrough { shape: "polygon"; points: Point[] }
@@ -46,5 +49,40 @@ export interface Result {
   electrodes: { id: string; voltage: number | null; current: number }[];
   accuracy: { mean: number; max: number };
 }
+
+// --- Magnetic field ---
+
+export type BodyShape = Exclude<Shape, PointShape>;
+/** Arcs have no direction, they are magnetized along the arc. */
+export type Magnet = { id: string; remanence: number; direction?: number } & BodyShape;
+export type Iron = { id: string; permeability: number } & BodyShape;
+export interface Wire { id: string; x: number; y: number; radius: number; current: number }
+export interface FieldProbe { id: string; x: number; y: number }
+
+export interface MagnetModel {
+  version: 1;
+  kind: "magnets";
+  window: { width: number; height: number; x?: number; y?: number };
+  magnets: Magnet[];
+  obstacles: Iron[];
+  wires: Wire[];
+  probes: FieldProbe[];
+  display?: { lines?: number };
+}
+
+export interface MagnetResult {
+  version: 1;
+  kind: "magnets";
+  /** The paths run in the direction of the field. */
+  fieldLines: { potential: number; path: Path }[];
+  probes: { id: string; strength: number; direction: number | null }[];
+  accuracy: { mean: number; max: number };
+}
+
+// --- Both ---
+
+export type AnyModel = Model | MagnetModel;
+export const isMagnets = (model: AnyModel): model is MagnetModel => "kind" in model && model.kind === "magnets";
+export interface Models { active: "trough" | "magnets"; trough: Model; magnets: MagnetModel }
 
 export interface Failure { code: string; message: string; objects: string[] }

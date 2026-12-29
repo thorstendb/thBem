@@ -21,6 +21,7 @@ Place place_inside(const Loop& loop) {
 Place place_inside(const CircleEdge& circle, int index) {
   if (circle.electrode >= 0) return {Place::Kind::Electrode, circle.electrode};
   if (circle.condition == Condition::Interface) return {Place::Kind::Circle, index};
+  if (circle.condition == Condition::Wire) return water;  // the field of all others passes through it
   return {};
 }
 

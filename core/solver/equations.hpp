@@ -25,8 +25,8 @@ struct BoundaryValues {
 
 /// Which column belongs to which unknown.
 struct Unknowns {
-  std::vector<int> panel;      // first column of every panel: p columns, 2p on an interface (u, then q)
-  std::vector<int> circle;     // first column of every circle: 2M+1 columns
+  std::vector<int> panel;      // first column of every panel: p columns, 2p on an interface (u, then q), 0 on a magnet
+  std::vector<int> circle;     // first column of every circle: 2M+1 columns, 0 for a wire
   std::vector<int> electrode;  // column of the voltage of every measuring electrode made of edges, otherwise -1
   int count = 0;
 };

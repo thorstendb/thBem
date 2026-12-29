@@ -12,6 +12,9 @@ namespace {
 
 bool is_electrode(Condition condition) { return condition == Condition::Supply || condition == Condition::Floating; }
 
+/// Whether there are unknowns on the edge. They need corner exponents and short panels, known currents do not.
+bool has_unknowns(Condition condition) { return condition != Condition::Magnet && condition != Condition::Window; }
+
 class Mesher {
  public:
   Mesher(const Geometry& geometry, int p, double length_per_distance)
@@ -20,7 +23,7 @@ class Mesher {
   Mesh run() {
     find_corners();
     for (std::size_t edge = 0; edge < geometry_.edges.size(); ++edge)
-      divide(static_cast<int>(edge), 0, 1, beta_start_[edge], beta_end_[edge]);
+      if (geometry_.edges[edge].condition != Condition::Window) divide(static_cast<int>(edge), 0, 1, beta_start_[edge], beta_end_[edge]);
     for (std::size_t circle = 0; circle < geometry_.circles.size(); ++circle) add_waves(circle);
     return std::move(mesh_);
   }
@@ -32,6 +35,7 @@ class Mesher {
     beta_start_.assign(geometry_.edges.size(), 1);
     beta_end_.assign(geometry_.edges.size(), 1);
     for (const Loop& loop : geometry_.loops) {
+      if (!has_unknowns(geometry_.edges[loop.first].condition)) continue;
       for (int i = 0; i < loop.count; ++i) {
         const int before = loop.first + i, after = loop.first + (i + 1) % loop.count;
         const int beta = beta_between(geometry_.edges[before], geometry_.edges[after]);
@@ -71,7 +75,10 @@ class Mesher {
 
   bool must_be_divided(int edge, const Curve& piece, int beta_from, int beta_to) const {
     if (beta_from > 1 && beta_to > 1) return true;
-    if (std::abs(piece.sweep) > (settings::maximum_panel_arc_degrees + 0.01) * pi / 180) return true;
+    const bool unknowns = has_unknowns(geometry_.edges[edge].condition);
+    const double longest_arc = unknowns ? settings::maximum_panel_arc_degrees : settings::maximum_magnet_arc_degrees;
+    if (std::abs(piece.sweep) > (longest_arc + 0.01) * pi / 180) return true;
+    if (!unknowns) return false;
     for (int i = 0; i < settings::distance_samples; ++i) {
       const Complex P = point_at(piece, i / (settings::distance_samples - 1.0));
       // The tolerance keeps rounding errors from deciding when both are equal, which is common.
@@ -85,6 +92,7 @@ class Mesher {
     const auto touches = [&](Complex Q) { return std::abs(Q - piece.a) < settings::same_point || std::abs(Q - piece.b) < settings::same_point; };
     double nearest = std::numeric_limits<double>::infinity();
     for (std::size_t i = 0; i < geometry_.edges.size(); ++i) {
+      if (geometry_.edges[i].condition == Condition::Window) continue;
       const Curve& other = geometry_.edges[i].curve;
       if (static_cast<int>(i) != edge && !touches(other.a) && !touches(other.b)) nearest = std::min(nearest, distance(P, other));
     }
@@ -97,10 +105,12 @@ class Mesher {
   // --- Step 3: waves ---
 
   void add_waves(std::size_t index) {
+    if (geometry_.circles[index].condition == Condition::Wire) return mesh_.waves.push_back(0);
     const Circle& circle = geometry_.circles[index].circle;
     const double R = circle.radius;
     double d = std::numeric_limits<double>::infinity();
-    for (const Edge& edge : geometry_.edges) d = std::min(d, distance(circle.center, edge.curve));
+    for (const Edge& edge : geometry_.edges)
+      if (edge.condition != Condition::Window) d = std::min(d, distance(circle.center, edge.curve));
     for (std::size_t i = 0; i < geometry_.circles.size(); ++i)
       if (i != index) d = std::min(d, R + distance(circle, geometry_.circles[i].circle) / 2);
     const double decay = std::log((d + std::sqrt(d * d - R * R)) / R);  // a wave loses exp(-k decay) on its way

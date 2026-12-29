@@ -50,6 +50,11 @@ VoltageAndGradient circle_inside(Complex center, double radius, const std::vecto
   return {voltage, std::conj(derivative)};
 }
 
+VoltageAndGradient wire_inside(Complex center, double radius, double q0, Complex P) {
+  const Complex r = (P - center) / radius;
+  return {-radius * q0 * (std::log(radius) + (std::norm(r) - 1) / 2), -q0 * r};
+}
+
 double wave_sum(const std::vector<double>& waves, double phi) {
   double sum = waves[0];
   for (int k = 1; k <= static_cast<int>(waves.size()) / 2; ++k)

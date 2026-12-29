@@ -21,12 +21,14 @@ try {
 
   const run = (...options) => execFileSync(program, options, { cwd: root, encoding: "utf8" });
   assert.equal(run("--version").trimEnd(), `thbem ${version}`);
-  const probe = (...options) => {
+  const result = (...options) => {
     run(...options, "-o", "result.json");
-    return JSON.parse(readFileSync(join(root, "result.json"), "utf8")).electrodes.find(({ id }) => id === "probe").voltage;
+    return JSON.parse(readFileSync(join(root, "result.json"), "utf8"));
   };
+  const probe = (...options) => result(...options).electrodes.find(({ id }) => id === "probe").voltage;
   assert.ok(Math.abs(probe() - 15) < 1e-9);
   assert.ok(Math.abs(probe("-i", "examples/all-fields.json") - 1.427) < 1e-3);
+  assert.ok(Math.abs(result("-i", "examples/magnets-start.json").probes[0].strength - 258.836) < 0.01);  // millitesla
 
   running = spawn(program, ["--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
   const address = await new Promise((found, failed) => {

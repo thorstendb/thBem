@@ -11,6 +11,9 @@ Anschauliches Modell ist der elektrolytische Trog: ein Wasserbecken mit Elektrod
 eine Spannung verteilt. Das Programm zeigt die Äquipotentiallinien und reagiert live, wenn man
 Trog, Elektroden oder Störkörper verändert.
 
+Dieselbe Gleichung beschreibt Magnetfelder. Ein zweiter Tab zeigt deshalb die Feldlinien von Magneten, Drähten und Eisen, siehe
+[Magnetfeld](#magnetfeld). Wo nichts anderes steht, handelt diese Spec vom Trog.
+
 thBem ist ein Lernprojekt. Die Formeln werden deshalb selbst programmiert, ohne fertige BEM-Bibliothek. Nur das
 Gleichungssystem löst eine Bibliothek.
 
@@ -67,11 +70,11 @@ Spec sucht, findet sie an genau einer Stelle:
 
 | Ordner in `core/` | Modul | Berechnet | Abschnitt |
 |---|---|---|---|
-| `model` | `model` | Objekte und ihre Maße | [Modell](#modell) |
+| `model` | `model`, `magnet_model` | Objekte und ihre Maße | [Modell](#modell), [Magnetfeld](#objekte-im-magnetfeld) |
 | | `curve` | Abstand, Schnitt und Lage von Strecken, Bögen und Kreisen | [Rechengeometrie](#rechengeometrie) |
 | | `outline` | Umriss jeder Form | [Elektroden](#elektroden) |
-| | `validation` | ob das Modell gültig ist | [Ungültige Modelle](#ungültige-modelle) |
-| `geometry` | `geometry` | Gebiete, Ränder, Kanten und Kreise aus dem Modell, Skalierung | [Rechengeometrie](#rechengeometrie), [Skalierung](#skalierung) |
+| | `validation`, `magnet_validation` | ob das Modell gültig ist. Gemeinsame Prüfungen der Körper in `body_checks` | [Ungültige Modelle](#ungültige-modelle), [Magnetfeld](#objekte-im-magnetfeld) |
+| `geometry` | `geometry`, `magnet_geometry` | Gebiete, Ränder, Kanten und Kreise aus dem Modell, Skalierung. Gemeinsame Schritte in `builder` | [Rechengeometrie](#rechengeometrie), [Skalierung](#skalierung), [Magnetfeld](#rechengeometrie-und-netz-im-magnetfeld) |
 | | `region` | in welchem Gebiet ein Punkt liegt | [Rechengeometrie](#rechengeometrie) |
 | `formulas` | `legendre` | $P_k$, Gauß-Punkte, $Q_k$, $L_k$ | [Beitrag eines Randstücks](#beitrag-eines-randstücks) |
 | | `panel` | Form eines Randstücks, $S_k$, $D_k$ und deren Ableitung | [Randstücke](#randstücke), [Beitrag](#beitrag-eines-randstücks) |
@@ -80,16 +83,18 @@ Spec sucht, findet sie an genau einer Stelle:
 | `mesh` | `corner_exponent` | $\beta$ aus dem Winkel der Ecke | [Vernetzung](#vernetzung) |
 | | `mesh` | Randstücke je Kante, Wellen je Kreis | [Vernetzung](#vernetzung) |
 | `solver` | `equations` | Matrix und rechte Seite aus Netz und Randbedingungen | [Randbedingungen](#randbedingungen), [Gleichungssystem](#gleichungssystem) |
+| | `surface_current` | bekanntes $q$ auf den Kanten von Magneten | [Quellen](#quellen) |
 | | `linear_solver` | Lösung des Gleichungssystems, einzige Stelle mit LAPACK | [Lösen](#lösen) |
 | `evaluation` | `potential` | Spannung und Feld an einem Punkt | [Spannung und Feld](#spannung-und-feld-an-einem-punkt) |
 | | `line` | Linien aus Bézier-Stücken, gemeinsam für beide Arten von Linien | [Ergebnis](#ergebnis) |
 | | `equipotential` | Äquipotentiallinien | [Äquipotentiallinien](#äquipotentiallinien) |
 | | `field_lines` | Feldlinien | [Feldlinien](#feldlinien) |
+| | `magnetic_field` | Feldlinien von Magneten, Stärke und Richtung an den Sonden | [Magnetfeld](#feldlinien-von-magneten) |
 | | `electrodes` | Ströme und angezeigte Spannungen | [Elektroden](#elektroden) |
 | | `accuracy` | Genauigkeit und Kontrolle der Ströme | [Genauigkeit](#genauigkeit) |
 
-Direkt in `core/` liegen fünf Hilfsmodule: `simulation` ruft die Stufen der Reihe nach auf und ist der
-einzige Zugang von außen. `settings` enthält alle festen Zahlenwerte des Verfahrens, z. B. $p=10$ oder
+Direkt in `core/` liegen die Hilfsmodule: `simulation` ruft die Stufen für den Trog der Reihe nach auf, `magnet_simulation` für das
+Magnetfeld. Beide sind der einzige Zugang von außen. `settings` enthält alle festen Zahlenwerte des Verfahrens, z. B. $p=10$ oder
 die Grenze $2{,}5\,h$, jeweils mit Begründung. `parallel` verteilt Schleifen auf die Prozessorkerne, `numbers` enthält den Typ für Punkte
 (`Complex`), `error` die einzige Fehlerart mit `code`, `message` und `objects`.
 
@@ -118,9 +123,9 @@ Adresse aus, z. B. `http://127.0.0.1:8080`. Es läuft, bis es mit Strg+C beendet
 | Option | Bedeutung | Standard |
 |---|---|---|
 | `-p`, `--port <n>` | TCP-Port | 8080 |
-| `-i`, `--input <datei>` | Modell aus einer Datei statt des Startaufbaus. Endung `.json`: Modell, `.bem`: [Import](#import-der-geometrie-bem) | – |
-| `-o`, `--output <datei>` | einmal rechnen, Ergebnis schreiben und beenden, ohne Port. Endung `.json`: Linien und Messwerte, `.dat`: [Spannungstabelle](#spannungstabelle-dat) | – |
-| `-e`, `--export <datei.bem>` | Aufbau als `.bem`-Datei schreiben und beenden, ohne Port. Mit `-o` kombinierbar | – |
+| `-i`, `--input <datei>` | Modell aus einer Datei statt des Startaufbaus. Endung `.json`: Modell, `.bem`: [Import](#import-der-geometrie-bem). Die GUI öffnet den Tab, zu dem die Datei gehört | – |
+| `-o`, `--output <datei>` | einmal rechnen, Ergebnis schreiben und beenden, ohne Port. Endung `.json`: Linien und Messwerte, `.dat`: [Spannungstabelle](#spannungstabelle-dat), nur beim Trog | – |
+| `-e`, `--export <datei.bem>` | Aufbau als `.bem`-Datei schreiben und beenden, ohne Port. Mit `-o` kombinierbar, nur beim Trog | – |
 | `-v`, `--version` | Version ausgeben und beenden | – |
 | `-h`, `--help` | Hilfe | – |
 
@@ -687,6 +692,186 @@ man das Netz verfeinert.
 | Aufbau mit Kreisen und Vielecken, ohne Bögen und Messelektroden, exportieren und wieder importieren | `.bem`-Format | gleiche Rechengeometrie, Kreise wieder als Kreise |
 | Punkte dicht an der Grenze $2{,}5\,h$ | Reihe für entfernte Randstücke | gleich den vollständigen Formeln |
 
+## Magnetfeld
+
+Der zweite Tab der GUI zeigt magnetische Feldlinien von Magneten und Drähten und wie Eisen sie verbiegt. Er benutzt
+denselben Rechenkern: Formeln, Netz, Löser und Liniensuche des Trogs gelten unverändert. Dieser Abschnitt beschreibt nur,
+was anders ist. So sieht es aus: [Magnet und Eisen](vorschau/magnete.png), [Hufeisenmagnet](vorschau/hufeisenmagnet.png),
+[Elektromagnet](vorschau/elektromagnet.png).
+
+Gerechnet wird in 2D: Alles ist senkrecht zur Zeichenebene unendlich lang. Beim Trog stimmt das, weil das Wasser überall gleich
+tief ist. Das Feld eines echten, kurzen Magneten nimmt nach außen dagegen schneller ab.
+
+### Gleichung des Magnetfelds
+
+Statt der Spannung wird das Vektorpotential $A$ berechnet, in 2D eine einzige Zahl je Punkt. Außerhalb von Strömen gilt in
+Luft und in jedem Eisenkörper wieder $\Delta A=0$, mit $1/\mu_r$ anstelle der Leitfähigkeit:
+
+$$\nabla\cdot\Big(\frac1{\mu_r}\nabla A\Big)=-\mu_0 J,\qquad B=\Big(\frac{\partial A}{\partial y},\,-\frac{\partial A}{\partial x}\Big)=-i\,\nabla A$$
+
+$J$ ist die Stromdichte senkrecht zur Zeichenebene. $B$ steht also senkrecht auf $\nabla A$. Daraus folgt:
+
+- **Linien mit gleichem $A$ sind die Feldlinien.** Die Suche nach [Äquipotentiallinien](#äquipotentiallinien) findet sie direkt, auch
+  geschlossene. Feldlinien müssen nicht verfolgt werden.
+- Zwischen zwei benachbarten Linien liegt immer gleich viel Fluss. Wo sie dicht liegen, ist das Feld stark.
+- $A$ ist überall eindeutig, auch rund um einen Draht. Für ein magnetisches Skalarpotential gälte das nicht.
+
+| Trog | Magnetfeld |
+|---|---|
+| Spannung $u$ | Vektorpotential $A$ |
+| Äquipotentiallinie | Feldlinie |
+| Leitfähigkeit des Störkörpers | $1/\mu_r$ |
+| Störkörper isoliert, Linien enden senkrecht auf ihm | Eisen mit großem $\mu_r$, Linien treten fast senkrecht ein |
+| Messelektrode mit Ausdehnung | Supraleiter, $\mu_r=0$: $A$ ist überall gleich, das Feld bleibt draußen |
+| – | Magnet und Draht: bekannte Ströme |
+| Wand des Trogs | keine. Das Fenster begrenzt nur die Anzeige, das Feld reicht ins Unendliche |
+
+**Einheiten:** Längen in cm, Ströme in A, Remanenz in T, das Feld wird in mT angezeigt. $A$ steht damit in mT·cm, und es ist
+$\mu_0=4\pi\cdot10^{-2}$ mT·cm/A. Ein Draht mit 100 A erzeugt in 1 cm Abstand 2 mT.
+
+### Objekte im Magnetfeld
+
+| Objekt | Liste im JSON | Eigenschaften |
+|---|---|---|
+| Magnet | `magnets` | Form, `remanence` in T, `direction` |
+| Eisen und andere Störkörper | `obstacles` | Form, `permeability` ($\mu_r$): 1 wirkt wie Luft, 1000 wie Eisen, 0 ist ein Supraleiter |
+| Draht senkrecht zur Zeichenebene | `wires` | `x`, `y`, `radius`, `current` in A. Positiv: Strom zum Betrachter hin, das Feld läuft gegen den Uhrzeigersinn |
+| Messsonde | `probes` | `x`, `y`. Sie zeigt Stärke und Richtung des Felds und beeinflusst es nicht |
+
+- Es gelten die [Formen](#elektroden) der freien Elektroden, außer `point`.
+- **Magnetisierung:** überall gleich stark und parallel. `direction` zeigt von S nach N in Grad gegen den Uhrzeigersinn, gemessen ab dem
+  `angle` der Form. Dreht man den Körper, drehen sich die Pole also mit. Formen ohne `angle` zählen ab der x-Achse.
+- **Hufeisenmagnet:** Beim Bogen läuft die Magnetisierung am Bogen entlang, S liegt bei `start` und N bei `end`. `direction` gibt es
+  dort nicht. `remanence` gilt auf der Mittellinie, nach innen ist die Magnetisierung stärker: $B_r\,R/r$ im Abstand $r$ vom
+  Mittelpunkt. Dann fließen Ströme nur an der Oberfläche, siehe [Quellen](#quellen).
+- Eine negative `remanence` vertauscht die Pole. Magnete verhalten sich gegenüber fremden Feldern wie Luft ($\mu_r=1$), bei Neodym
+  sind es etwa 1,05.
+- Eisen hat ein festes $\mu_r$. Sättigung gibt es nicht.
+- **Fenster** (`window`): Rechteck mit `width`, `height` und dem Mittelpunkt `x`, `y`, ohne Angabe 0, 0. Es legt fest, wo Linien gesucht und
+  gezeichnet werden, und dient als Bezug für alle Mindestmaße, wie beim Trog die längere Seite.
+
+**Startaufbau:** Fenster 20 × 12. Ein Stabmagnet 6 × 2 mit 1,2 T bei (−4; 0), N rechts, davor ein Eisenblock 1,5 × 7 mit $\mu_r=1000$ bei
+(3; 0) und eine Sonde bei (0; 0).
+
+**Ungültig** ist ein Modell, wenn
+
+- ein Körper oder eine Sonde nicht ganz im Fenster liegt,
+- ein Störkörper einem anderen Körper näher kommt als 1/500 der längeren Fensterseite. Dort liegen Unbekannte, und enge Spalte
+  brauchen sehr viele davon,
+- Magnete oder Drähte einander überlappen. Berühren dürfen sie sich, denn ihre Ströme sind bekannt,
+- `permeability` negativ ist, eine `id` doppelt vorkommt, eine Form [ungültig](#ungültige-modelle) ist oder mehr als 200 Linien
+  verlangt sind.
+
+Ein Joch, das einen Magneten berührt, braucht also einen kleinen Spalt, und ein Joch aus mehreren Teilen muss eine einzige freie
+Form sein.
+
+### Dateiformat im Magnetfeld
+
+```json
+{
+  "version": 1,
+  "kind": "magnets",
+  "window": { "width": 20, "height": 12 },
+  "magnets": [
+    { "id": "magnet1", "shape": "rectangle", "x": -4, "y": 0, "width": 6, "height": 2, "angle": 0,
+      "remanence": 1.2, "direction": 0 }
+  ],
+  "obstacles": [
+    { "id": "iron1", "shape": "rectangle", "x": 3, "y": 0, "width": 1.5, "height": 7, "angle": 0,
+      "permeability": 1000 }
+  ],
+  "wires": [ { "id": "wire1", "x": 6, "y": 2, "radius": 0.2, "current": 500 } ],
+  "probes": [ { "id": "probe1", "x": 0, "y": 0 } ],
+  "display": { "lines": 30 }
+}
+```
+
+- `kind` unterscheidet die beiden Arten von Dateien. Ohne `kind` ist es ein Trog. Alle Dateien des Trogs bleiben also gültig, und
+  `version` steigt nicht.
+- Fehlen dürfen alle Listen, `display`, `direction`, `angle` sowie `x` und `y` des Fensters.
+- `lines` ist die ungefähre Zahl der Linien, siehe [Feldlinien von Magneten](#feldlinien-von-magneten).
+
+**Ergebnis:**
+
+```json
+{
+  "version": 1,
+  "kind": "magnets",
+  "fieldLines": [ { "potential": 120, "path": [[-5, 0], [-4.9, 0], [-4.8, 0], [-4.7, 0]] } ],
+  "probes": [ { "id": "probe1", "strength": 84.2, "direction": 0 } ],
+  "accuracy": { "mean": 1e-7, "max": 5e-6 }
+}
+```
+
+- `path` läuft in Richtung des Felds, also außen von N nach S. `potential` ist $A$ in mT·cm.
+- `strength` ist $|B|$ in mT, `direction` die Richtung in Grad von −180 bis 180. Ohne Feld, also im Supraleiter, ist sie `null`.
+- `accuracy` ist der Unterschied im Feld in mT, sonst wie [beim Trog](#genauigkeit).
+
+### Quellen
+
+Magnete und Drähte bringen keine Unbekannten mit. Sie stehen als bekannter Beitrag auf der rechten Seite.
+
+**Magnet.** Ein gleichmäßig magnetisierter Körper wirkt wie ein Strom, der an seiner Oberfläche entlangläuft. Seine Kanten sind
+Randstücke, auf denen $u$ keine Rolle spielt und $q$ bekannt ist. Läuft die Kante so, dass die Luft links liegt, ist
+$q\,ds=B_r\cdot d\zeta$, also der Anteil der Remanenz längs der Kante. In den [Ansatz](#randstücke) mit Legendre-Polynomen übersetzt:
+
+$$q_k=(2k+1)\int_{-1}^{1}\operatorname{Re}\Big(\overline{B_r(\zeta)}\,\frac{d\zeta}{dx}\Big)P_k(x)\,dx$$
+
+$S_k$ und die [Fernreihe](#weit-entfernte-randstücke) gelten damit unverändert. Das Integral berechnen 32 Gauß-Punkte. Bei geraden Kanten
+bleibt nur $q_0$ übrig, und die Rechnung ist exakt. Kreise werden für diesen Zweck in vier Bögen geteilt.
+
+- Gleichmäßig: $B_r$ ist überall gleich.
+- Am Bogen entlang: $B_r(\zeta)=B_r\,R\,\frac{i\,(\zeta-c)}{|\zeta-c|^2}$ mit Mittelpunkt $c$ und Radius $R$ der Mittellinie. Dieses Feld hat
+  keine Wirbel, deshalb fließt auch hier nur an der Oberfläche Strom.
+
+**Draht.** Der Strom $I$ ist gleichmäßig über den Kreis mit Radius $R$ verteilt. Im Abstand $r$ von der Mitte ist
+
+$$A=-\frac{\mu_0 I}{2\pi}\ln r\quad(r\ge R),\qquad A=-\frac{\mu_0 I}{2\pi}\Big[\ln R+\tfrac12\Big(\frac{r^2}{R^2}-1\Big)\Big]\quad(r<R)$$
+
+Außen ist das die Welle $k=0$ eines [Kreises](#kreise) mit $q_0=\frac{\mu_0 I}{2\pi R}$.
+
+### Rechengeometrie und Netz im Magnetfeld
+
+| Objekt im Modell | In der Rechengeometrie |
+|---|---|
+| Fenster | Rand ohne Wirkung: Er wird weder vernetzt noch steht er im Gleichungssystem |
+| Störkörper | Grenze Luft / Körper mit $\sigma=1/\mu_r$ |
+| Störkörper mit $\mu_r=0$ | wie eine Messelektrode mit Ausdehnung |
+| Magnet | geschlossener Zug aus Kanten mit bekanntem $q$. Innen und außen ist Luft |
+| Draht | Kreis mit bekanntem $q_0$ |
+
+- **Skaliert** wird mit der längeren Fensterseite. $A$ ändert sich dabei nicht, $B_r$ wird durch den Maßstab geteilt und das Feld damit malgenommen.
+- **Netz:** wie beim Trog. Beim Teilen und bei der Zahl der Wellen zählt auch der Abstand zu Magneten und Drähten. Deren eigene Kanten
+  werden nur geteilt, wenn ein Bogen länger als 45° ist.
+- **Gleichungssystem:** Für jeden Punkt in der Luft kommt auf die rechte Seite $\sum S_k\,q_k$ über alle Magnetkanten und Drähte. Weil der äußere Rand
+  fehlt, ist $A$ weit weg von allem null, solange sich die Ströme der Drähte aufheben. Ohne Störkörper gibt es keine
+  Unbekannten.
+
+### Feldlinien von Magneten
+
+- Der Abstand der Linien ist $(A_{max}-A_{min})/n$ mit $n$ = `lines`, als Standard 30. Die Linien liegen bei ganzen Vielfachen davon.
+- $A$ erreicht seinen größten und kleinsten Wert nur dort, wo Strom fließt, oder am Fensterrand. Gesucht wird deshalb nur in der Mitte der Drähte, an 9
+  Stellen je Randstück der Magnete und an 100 Stellen des Fensterrands. So ändert sich der Abstand beim Ziehen ohne Sprünge.
+- Gefunden werden sie wie [Äquipotentiallinien](#äquipotentiallinien). Magnetkanten zählen beim Verfeinern als Rand, weil die Linien dort knicken, der
+  Fensterrand nicht.
+- Jede Linie wird so gedreht, dass sie in Richtung von $B$ läuft: $A$ ist links von ihr größer.
+- Ohne Magnete und Drähte gibt es keine Linien.
+
+### Testfälle im Magnetfeld
+
+| Testfall | Prüft | Sollwert |
+|---|---|---|
+| Draht neben rundem Eisen, $\mu_r$ = 5, 1000, 0,001 und 0, als Kreis und aus vier Bögen | Grenze Luft / Eisen, Supraleiter | exakte Lösung mit Spiegelströmen, auf $10^{-6}$ des größten Werts |
+| Runder Magnet | Magnetkanten aus Bögen | innen $B_r/2$, außen Dipol, auf $10^{-8}$ von $B_r$ |
+| Stabmagnet, gedreht | gerade Magnetkanten | geschlossene Formel aus zwei Stromblättern, auf $10^{-10}$ von $B_r$ |
+| Hufeisenmagnet | Magnetisierung längs des Bogens | gleich der numerischen Integration über die Oberfläche |
+| Draht mit 100 A | Einheiten | 2 mT in 1 cm, 1 mT in 2 cm Abstand, in der Mitte 0 |
+| Magnet mit Eisenblock | Netz, Ecken | ändert sich mit feinerem Netz im Mittel um weniger als $10^{-7}$ der Remanenz |
+| Alles doppelt so groß | Skalierung | Feld von Magneten gleich, Feld von Drähten halb so groß |
+| $\mu_r=1$ | Störkörper wie Luft | Feld wie ohne ihn |
+| Magnet zweimal halb so lang, aneinandergesetzt | Berührung | Feld wie bei einem Magneten |
+| Alle Beispiele | Linien | verlaufen überall in Richtung von $B$, sind geschlossen oder enden am Fensterrand |
+
 ## Verbindung zum Browser
 
 Der Browser verbindet sich per HTTP über TCP. Der Server nimmt nur Verbindungen vom eigenen
@@ -695,16 +880,16 @@ Rechner an (127.0.0.1).
 | Anfrage | Antwort |
 |---|---|
 | `GET /` | die GUI als HTML-Seite |
-| `GET /model` | das aktuelle Modell als JSON |
-| `GET /model.bem` | das aktuelle Modell als `.bem`-Datei |
+| `GET /models` | die aktuellen Modelle beider Tabs: `{ "active": "trough", "trough": …, "magnets": … }`. `active` ist der zuletzt benutzte Tab |
+| `GET /model.bem` | der aktuelle Trog als `.bem`-Datei |
 | `POST /import` | mitgeschickte `.bem`-Datei als Modell oder Fehlermeldung mit Zeilennummer |
-| `POST /solve` | [Ergebnis](#ergebnis) zum mitgeschickten Modell |
+| `POST /solve` | Ergebnis zum mitgeschickten Modell, für [Trog](#ergebnis) oder [Magnetfeld](#dateiformat-im-magnetfeld) |
 
 - Beim Bauen wird das TypeScript in JavaScript übersetzt und zusammen mit HTML und CSS in das
   Programm eingebettet. Ausgeliefert wird nur die eine ausführbare Datei. Die GUI greift nicht
   auf das Internet zu.
-- Ein importiertes Modell und jedes gültige Modell aus `POST /solve` wird das aktuelle Modell. Nach
-  dem Neuladen der Seite ist der Aufbau deshalb noch da.
+- Ein importiertes Modell und jedes gültige Modell aus `POST /solve` wird das aktuelle Modell seines Tabs. Nach
+  dem Neuladen der Seite sind Aufbau und Tab deshalb noch da.
 - Bei einem ungültigen Modell ist der HTTP-Status 422, bei unlesbarem JSON oder `.bem` 400. Der Inhalt ist
   dann `error` wie im [Ergebnis](#ergebnis).
 - Gerechnet wird immer nur eine Anfrage zur Zeit, weitere warten.
@@ -717,6 +902,7 @@ Rechner an (127.0.0.1).
 So sieht sie aus: [hell](vorschau/gui.png), [dunkel](vorschau/gui-dunkel.png). Sie richtet sich nach der Einstellung des
 Systems.
 
+- Oben zwei Tabs, „Trough“ und „Magnets“. Jeder hat sein eigenes Modell, seine eigene Ansicht und seine eigenen Schritte zum Rückgängigmachen.
 - Links die Vorschau des Trogs, rechts Knöpfe für neue Speiseelektroden, Messelektroden und Störkörper, die Eigenschaften des
   ausgewählten Objekts als Zahlenfelder, die Messwerte und die Einstellungen der Linien.
 - Geschrieben in TypeScript, damit sie sich später leichter erweitern lässt. Kein Framework. esbuild fasst alles zu einer
@@ -756,8 +942,24 @@ Systems.
   z. B. mit Überlappungen, wird geladen und lässt sich dann korrigieren.
   Mehrere kurz nacheinander geöffnete Dateien werden der Reihe nach geladen, es gilt die letzte.
 
+**Tab „Magnets“**
+
+- Bedient wird er wie der Trog: auswählen, ziehen, Griffe, Zahlenfelder, Zoom, Rückgängig. Knöpfe gibt es für Magnet, Eisen, Draht und
+  Sonde. Ein Klick ins Leere wählt das Fenster aus, dessen Größe sich wie die des Trogs ändern lässt.
+- Magnete sind auf der Seite von N rot und auf der von S grün und tragen beide Buchstaben. Runde Magnete und freie Formen haben einen
+  Griff für die Richtung. Eine andere Form lässt die Pole, wo sie sind. Eisen ist grau, umso dunkler, je größer $\mu_r$ ist.
+- Drähte zeigen einen Punkt, wenn der Strom zum Betrachter fließt, sonst ein Kreuz. An Sonden zeigt ein Pfeil die Richtung des Felds.
+  Beim Ziehen bleiben sie im Fenster.
+- Feldlinien tragen Pfeile in Richtung des Felds. Wo Linien dicht liegen, trägt nur ein Teil von ihnen Pfeile. Einstellbar ist die
+  ungefähre Zahl der Linien. Sie liegen unter den Körpern und scheinen durch, damit die Farben der Pole sichtbar bleiben.
+- Neue Magnete haben 1,2 T, neues Eisen $\mu_r=1000$ und neue Drähte 500 A.
+- Eine geöffnete Datei wechselt in den Tab, zu dem sie gehört. `.bem` gibt es nur beim Trog.
+
 **Aufbau des Codes, damit die GUI erweiterbar bleibt**
 
+- Was nur zu einem Tab gehört, liegt in `trough/` und `magnets/`: Änderungen am Modell, Zeichnung und Eigenschaften. Maus, Ansicht,
+  Rückgängig, Formen und Bausteine von Zeichnung (`canvas`) und Feldern (`fields`) nutzen beide gemeinsam. Was ein Tab dafür über sein
+  Modell wissen muss, steht in `kind`.
 - Modell und Ergebnis sind als TypeScript-Typen an einer einzigen Stelle beschrieben.
 - Jede Bedienung (Maus oder Zahlenfeld) ändert nur das Modell. Zeichnung und neue Rechnung folgen
   daraus. Rückgängig machen heißt, ein früheres Modell wieder einzusetzen.
@@ -867,6 +1069,7 @@ Eine neue Version entsteht also mit `git tag 0.5.0` und `git push origin 0.5.0`.
 
 - Spannungen, die sich entlang einer Elektrode ändern, und vorgegebene Ströme
 - Störkörper in anderen Störkörpern und der Raum außerhalb des Trogs
+- Im Magnetfeld: Sättigung von Eisen, Körper mit endlicher Länge (3D), Kräfte, Wechselfelder und Wirbelströme
 
 **Spätere Möglichkeiten**
 
@@ -877,7 +1080,7 @@ Eine neue Version entsteht also mit `git tag 0.5.0` und `git push origin 0.5.0`.
 
 ## Reihenfolge
 
-Stand 29.12.2026: Die Schritte 1 bis 5 sind umgesetzt. GitHub baut und testet das Programm unter Linux, macOS und Windows.
+Stand 29.12.2026: Die Schritte 1 bis 5 und 7 sind umgesetzt. GitHub baut und testet das Programm unter Linux, macOS und Windows.
 
 1. Gerüst, lokal auf dem Mac: Ordner, CMake und Tests. Das erste Programm löst nur ein kleines Gleichungssystem mit
    `dgesv`.
@@ -886,6 +1089,7 @@ Stand 29.12.2026: Die Schritte 1 bis 5 sind umgesetzt. GitHub baut und testet da
 4. Trog und Elektroden ziehen, zuerst das Rechteck, dann freie Trogformen
 5. Weitere Formen, Störkörper, Messelektroden und Feldlinien
 6. Bei Bedarf ein eigenes Programmfenster, das dieselbe Seite anzeigt (Webview)
+7. Zweiter Tab für das [Magnetfeld](#magnetfeld)
 
 ## Messwerte und Begründungen
 

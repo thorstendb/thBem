@@ -50,6 +50,12 @@ export function boundingBox(points: Point[]): Box {
   return { center: middle(low, high), width: high[0] - low[0], height: high[1] - low[1] };
 }
 
+/** The longer side of the box around the points */
+export function longerSide(points: Point[]): number {
+  const { width, height } = boundingBox(points);
+  return Math.max(width, height);
+}
+
 export const signedArea = (points: Point[]): number =>
   points.reduce((sum, p, i) => sum + cross(p, points[(i + 1) % points.length]!) / 2, 0);
 

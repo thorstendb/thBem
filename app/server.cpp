@@ -6,11 +6,9 @@
 #include <string>
 
 #include "app/files.hpp"
-#include "app/json_format.hpp"
 #include "app/page.hpp"
 #include "bem/document.hpp"
 #include "bem/import.hpp"
-#include "core/simulation.hpp"
 
 namespace thbem {
 namespace {
@@ -20,7 +18,8 @@ constexpr std::size_t largest_request = 4 << 20;  // bytes
 
 class Server {
  public:
-  explicit Server(Model model) : model_(std::move(model)) {
+  explicit Server(const AnyModel& model) {
+    set_model(model);
     // Another program must not be able to use the port at the same time.
     server_.set_socket_options([](socket_t socket) {
 #ifdef _WIN32
@@ -36,7 +35,7 @@ class Server {
       send_error(response, 500, Error("internal", "An unexpected error occurred."));
     });
     server_.Get("/", [](const httplib::Request&, httplib::Response& response) { response.set_content(std::string(page()), "text/html; charset=utf-8"); });
-    server_.Get("/model", [this](const httplib::Request&, httplib::Response& response) { response.set_content(model_to_json(current_model()), json_type); });
+    server_.Get("/models", [this](const httplib::Request&, httplib::Response& response) { send_models(response); });
     server_.Get("/model.bem", [this](const httplib::Request&, httplib::Response& response) { export_model(response); });
     server_.Post("/import", [this](const httplib::Request& request, httplib::Response& response) { import_model(request, response); });
     server_.Post("/solve", [this](const httplib::Request& request, httplib::Response& response) { solve(request, response); });
@@ -73,18 +72,26 @@ class Server {
     return httplib::Server::HandlerResponse::Handled;
   }
 
-  Model current_model() {
+  void set_model(const AnyModel& model) {
     const std::lock_guard lock(model_mutex_);
-    return model_;
+    magnets_active_ = std::holds_alternative<MagnetModel>(model);
+    if (magnets_active_) magnets_ = std::get<MagnetModel>(model);
+    else trough_ = std::get<Model>(model);
   }
-  void set_model(const Model& model) {
+
+  void send_models(httplib::Response& response) {
     const std::lock_guard lock(model_mutex_);
-    model_ = model;
+    response.set_content(models_to_json(trough_, magnets_, magnets_active_), json_type);
+  }
+
+  Model current_trough() {
+    const std::lock_guard lock(model_mutex_);
+    return trough_;
   }
 
   void export_model(httplib::Response& response) {
     try {
-      response.set_content(bem_text(current_model(), "thBem"), "text/plain; charset=utf-8");
+      response.set_content(bem_text(current_trough(), "thBem"), "text/plain; charset=utf-8");
       response.set_header("Content-Disposition", "attachment; filename=\"model.bem\"");
     } catch (const Error& error) {
       send_error(response, unprocessable, error);
@@ -102,7 +109,7 @@ class Server {
   }
 
   void solve(const httplib::Request& request, httplib::Response& response) {
-    Model model;
+    AnyModel model;
     try {
       model = model_from_json(request.body);
     } catch (const Error& error) {
@@ -110,8 +117,7 @@ class Server {
     }
     try {
       const std::lock_guard lock(solve_mutex_);  // one after the other, each uses all processor cores
-      const Simulation simulation(model);
-      response.set_content(result_to_json(simulation.result(), bounds(model.trough).longer_side()), json_type);
+      response.set_content(solve_to_json(model), json_type);
       set_model(model);
     } catch (const Error& error) {
       send_error(response, unprocessable, error);
@@ -119,12 +125,14 @@ class Server {
   }
 
   httplib::Server server_;
-  Model model_;
+  Model trough_ = start_model();
+  MagnetModel magnets_ = start_magnets();
+  bool magnets_active_ = false;  // the tab that was used last
   std::mutex model_mutex_, solve_mutex_;
 };
 
 }  // namespace
 
-void serve(Model model, int port, const std::function<void(const std::string&)>& ready) { Server(std::move(model)).run(port, ready); }
+void serve(const AnyModel& model, int port, const std::function<void(const std::string&)>& ready) { Server(model).run(port, ready); }
 
 }  // namespace thbem

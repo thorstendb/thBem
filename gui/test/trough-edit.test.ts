@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeRole, changeShape, find, handlesOf, insert, isOnEdge, moveItem, remove, rename, replace } from "../src/edit.ts";
+import { changeRole, changeShape, find, handlesOf, insert, isOnEdge, moveItem, remove, rename, replace } from "../src/trough/edit.ts";
 import type { Electrode, Model } from "../src/types.ts";
 import { example, examples } from "./examples.ts";
 

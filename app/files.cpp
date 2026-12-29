@@ -5,11 +5,9 @@
 #include <fstream>
 #include <iterator>
 
-#include "app/json_format.hpp"
 #include "bem/export.hpp"
 #include "bem/import.hpp"
 #include "bem/table.hpp"
-#include "core/simulation.hpp"
 
 namespace thbem {
 namespace {
@@ -32,25 +30,33 @@ void write(const std::string& file_name, const std::string& text) {
   if (!file) throw Error("file", "Cannot write the file " + file_name + ".");
 }
 
+const Model& trough_only(const AnyModel& model, const char* what) {
+  if (const Model* trough = std::get_if<Model>(&model)) return *trough;
+  throw Error("file", std::string(what) + " files are only possible for a trough, not for a magnetic field.");
+}
+
 }  // namespace
 
-Model load_model(const std::string& file_name) {
+AnyModel load_model(const std::string& file_name) {
   if (ending(file_name) == ".json") return model_from_json(read(file_name));
   if (ending(file_name) == ".bem") return import_document(read_document(read(file_name)));
   throw Error("file", "The input file must end with .json or .bem.");
 }
 
-void write_result(const Model& model, const std::string& file_name) {
-  const bool json = ending(file_name) == ".json";
-  if (!json && ending(file_name) != ".dat") throw Error("file", "The output file must end with .json or .dat.");
-  const Simulation simulation(model);
-  if (json) write(file_name, result_to_json(simulation.result(), bounds(model.trough).longer_side()));
-  else write(file_name, voltage_table(simulation, model.trough, title(file_name)));
+void write_result(const AnyModel& model, const std::string& file_name) {
+  if (ending(file_name) == ".json") {
+    write(file_name, solve_to_json(model));
+  } else if (ending(file_name) == ".dat") {
+    const Model& trough = trough_only(model, ".dat");
+    write(file_name, voltage_table(Simulation(trough), trough.trough, title(file_name)));
+  } else {
+    throw Error("file", "The output file must end with .json or .dat.");
+  }
 }
 
-void export_bem(const Model& model, const std::string& file_name) {
+void export_bem(const AnyModel& model, const std::string& file_name) {
   if (ending(file_name) != ".bem") throw Error("file", "The exported file must end with .bem.");
-  write(file_name, bem_text(model, title(file_name)));
+  write(file_name, bem_text(trough_only(model, ".bem"), title(file_name)));
 }
 
 std::string bem_text(const Model& model, const std::string& name) {

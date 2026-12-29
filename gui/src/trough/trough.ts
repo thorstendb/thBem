@@ -1,23 +1,16 @@
 // Sides of the trough and the electrodes on them. Same rules as in core/model/model.cpp: side n runs from
 // corner n to corner n + 1, starting with 1; for a rectangle these are bottom, right, top and left.
-import { add, between, boundingBox, clamp, closestPart, distance, isInside, middle, scale, subtract, tidy, tidyPoint } from "./geometry.ts";
-import type { EdgePlace, Electrode, Model, Point, Trough } from "./types.ts";
-import { sideNames } from "./types.ts";
-import { cornerHandles } from "./shapes/polygon.ts";
-import { closedPath, type Field, type Handle, minimumRadius } from "./shapes/shape.ts";
+import { add, between, boundingBox, clamp, closestPart, distance, isInside, longerSide, middle, tidy, tidyPoint } from "../geometry.ts";
+import { rectangleCorners, rectangleHandles } from "../rectangle.ts";
+import { cornerHandles } from "../shapes/polygon.ts";
+import { closedPath, type Field, type Handle, minimumRadius } from "../shapes/shape.ts";
+import type { EdgePlace, Electrode, Model, Point, Trough } from "../types.ts";
+import { sideNames } from "../types.ts";
 
-export function corners(trough: Trough): Point[] {
-  if (trough.shape === "polygon") return trough.points;
-  const { width, height, x = 0, y = 0 } = trough;
-  const a = width / 2, b = height / 2;
-  return [[x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b]];
-}
+export const corners = (trough: Trough): Point[] => (trough.shape === "polygon" ? trough.points : rectangleCorners(trough));
 
 /** The longer side, to which all limits refer. */
-export function sizeOf(trough: Trough): number {
-  const box = boundingBox(corners(trough));
-  return Math.max(box.width, box.height);
-}
+export const sizeOf = (trough: Trough): number => longerSide(corners(trough));
 
 export const troughPath = (trough: Trough): string => closedPath(corners(trough));
 
@@ -166,24 +159,7 @@ function changeCorners(model: Model, points: Point[]): Model {
 export function troughHandles(model: Model): Handle<Model>[] {
   const trough = model.trough;
   if (trough.shape === "polygon") return cornerHandles(trough.points, (points) => changeCorners(model, points));
-  // The middle stays where it is, so that the coordinates of everything else keep their meaning.
-  const center: Point = [trough.x ?? 0, trough.y ?? 0];
-  const all = corners(trough);
-  const resize = (to: Point, horizontal: boolean, vertical: boolean) => {
-    const [x, y] = subtract(to, center);
-    const smallest = sizeOf(trough) / 50;
-    const width = horizontal ? tidy(Math.max(2 * Math.abs(x), smallest)) : trough.width;
-    const height = vertical ? tidy(Math.max(2 * Math.abs(y), smallest)) : trough.height;
-    return reshape(model, { ...trough, width, height });
-  };
-  return [
-    ...all.map((at): Handle<Model> => ({ at, hint: "Width and height", drag: (to) => resize(to, true, true) })),
-    ...all.map((at, i): Handle<Model> => ({
-      at: scale(add(at, all[(i + 1) % 4]!), 0.5),
-      hint: i % 2 ? "Width" : "Height",
-      drag: (to) => resize(to, i % 2 === 1, i % 2 === 0),
-    })),
-  ];
+  return rectangleHandles(trough, (size) => reshape(model, { ...trough, ...size }));
 }
 
 /** Input fields; a free shape has none. */

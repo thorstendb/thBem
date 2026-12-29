@@ -2,21 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
 
-#include "core/model/outline.hpp"
+#include "core/error.hpp"
+#include "core/model/body_checks.hpp"
 #include "core/settings.hpp"
 
 namespace thbem {
 namespace {
-
-std::string quoted(const std::string& id) { return "\"" + id + "\""; }
-
-/// An object with a size: free electrode or obstacle.
-struct Body {
-  std::string id;
-  Outline outline;
-};
 
 /// A piece of the trough wall that belongs to an electrode.
 struct EdgePiece {
@@ -26,9 +18,9 @@ struct EdgePiece {
   Curve curve;
 };
 
-class Validator {
+class Validator : BodyChecks {
  public:
-  explicit Validator(const Model& model) : model_(model) {}
+  explicit Validator(const Model& model) : BodyChecks("trough"), model_(model) {}
 
   void run() {
     check_trough();
@@ -50,87 +42,16 @@ class Validator {
       check_numbers("trough", {rectangle->width, rectangle->height, rectangle->center.real(), rectangle->center.imag()});
       if (rectangle->width <= 0 || rectangle->height <= 0) throw Error("too_small", "The trough needs a positive width and height.", {"trough"});
     }
-    const std::vector<Complex> points = corners(model_.trough);
-    check_polygon("trough", points);
-    walls_ = closed_polygon(points);
-    if (signed_area(walls_) <= 0) throw Error("clockwise", "The corners of the trough must be listed counterclockwise.", {"trough"});
-    size_ = bounds(model_.trough).longer_side();
-  }
-
-  void check_polygon(const std::string& id, const std::vector<Complex>& points) {
-    if (points.size() < 3) throw Error("invalid_value", quoted(id) + " needs at least three corners.", {id});
-    for (Complex P : points) check_numbers(id, {P.real(), P.imag()});
-    const std::vector<Curve> curves = closed_polygon(points);
-    double largest = 0;
-    for (const Curve& curve : curves) largest = std::max(largest, length(curve));
-    for (const Curve& curve : curves)
-      if (length(curve) <= settings::same_point * largest) throw Error("invalid_value", quoted(id) + " has two corners in the same place.", {id});
-    for (std::size_t i = 0; i < curves.size(); ++i) {
-      const Curve& next = curves[(i + 1) % curves.size()];
-      const Complex bend = tangent_at(next, 0) / tangent_at(curves[i], 1);
-      if (std::abs(std::abs(std::arg(bend)) - pi) < 1e-6) throw Error("self_intersection", "The outline of " + quoted(id) + " runs back on itself.", {id});
-      for (std::size_t j = i + 1; j < curves.size(); ++j) {
-        const bool neighbours = j == i + 1 || (i == 0 && j + 1 == curves.size());
-        if (!neighbours && distance(curves[i], curves[j]) <= settings::same_point * largest)
-          throw Error("self_intersection", "The outline of " + quoted(id) + " crosses or touches itself.", {id});
-      }
-    }
+    set_area(corners(model_.trough));
   }
 
   // --- Single objects ---
 
-  void check_numbers(const std::string& id, std::initializer_list<double> numbers) {
-    for (double number : numbers)
-      if (!std::isfinite(number)) throw Error("invalid_value", quoted(id) + " contains an invalid number.", {id});
-  }
-
   void check_ids() {
-    std::set<std::string> ids;
-    const auto add = [&](const std::string& id) {
-      if (id.empty()) throw Error("invalid_value", "Every electrode and obstacle needs an id.");
-      if (!ids.insert(id).second) throw Error("duplicate_id", "The id " + quoted(id) + " is used twice.", {id});
-    };
-    for (const Electrode& electrode : model_.electrodes) add(electrode.id);
-    if (model_.reference && !ids.contains(*model_.reference))
+    for (const Electrode& electrode : model_.electrodes) check_new_id(electrode.id);
+    if (model_.reference && !ids_.contains(*model_.reference))
       throw Error("unknown_reference", "The reference " + quoted(*model_.reference) + " is not an electrode.", {*model_.reference});
-    for (const Obstacle& obstacle : model_.obstacles) add(obstacle.id);
-  }
-
-  void at_least(const std::string& id, const char* what, double value, double part_of_size) {
-    if (value >= part_of_size * size_ * (1 - 1e-9)) return;
-    throw Error("too_small", "The " + std::string(what) + " of " + quoted(id) + " must be at least 1/" +
-                std::to_string(std::lround(1 / part_of_size)) + " of the longer side of the trough.", {id});
-  }
-
-  void check_shape(const std::string& id, const Shape& shape) {
-    if (const auto* point = std::get_if<PointShape>(&shape)) {
-      check_numbers(id, {point->position.real(), point->position.imag()});
-    } else if (const auto* circle = std::get_if<CircleShape>(&shape)) {
-      check_numbers(id, {circle->center.real(), circle->center.imag(), circle->radius});
-      at_least(id, "radius", circle->radius, settings::minimum_radius);
-    } else if (const auto* rod = std::get_if<RodShape>(&shape)) {
-      check_numbers(id, {rod->center.real(), rod->center.imag(), rod->length, rod->thickness, rod->angle});
-      at_least(id, "length", rod->length, settings::minimum_thickness);
-      at_least(id, "thickness", rod->thickness, settings::minimum_thickness);
-    } else if (const auto* rectangle = std::get_if<RectangleShape>(&shape)) {
-      check_numbers(id, {rectangle->center.real(), rectangle->center.imag(), rectangle->width, rectangle->height, rectangle->angle});
-      at_least(id, "width", rectangle->width, settings::minimum_thickness);
-      at_least(id, "height", rectangle->height, settings::minimum_thickness);
-    } else if (const auto* arc = std::get_if<ArcShape>(&shape)) {
-      check_arc(id, *arc);
-    } else if (const auto* polygon = std::get_if<PolygonShape>(&shape)) {
-      check_polygon(id, polygon->points);
-    }
-  }
-
-  void check_arc(const std::string& id, const ArcShape& arc) {
-    check_numbers(id, {arc.center.real(), arc.center.imag(), arc.radius, arc.thickness, arc.start, arc.end});
-    at_least(id, "thickness", arc.thickness, settings::minimum_thickness);
-    at_least(id, "inner radius", arc.radius - arc.thickness / 2, settings::minimum_radius);
-    const std::vector<Curve> curves = outline(arc, 0).curves;
-    at_least(id, "length", length(curves[2]), settings::minimum_radius);
-    if (std::abs(curves[0].sweep) > 1.5 * pi && distance(curves[1], curves[3]) < settings::minimum_gap * size_)
-      throw Error("too_close", "The ends of " + quoted(id) + " are too close to each other.", {id});
+    for (const Obstacle& obstacle : model_.obstacles) check_new_id(obstacle.id);
   }
 
   void check_electrode(const Electrode& electrode) {
@@ -196,38 +117,15 @@ class Validator {
 
   // --- Free objects ---
 
-  void check_gap(double gap, const std::vector<std::string>& ids) {
-    if (gap >= settings::minimum_gap * size_ * (1 - 1e-9)) return;
-    const std::string other = ids.size() > 1 ? quoted(ids[1]) : "the wall of the trough";
-    throw Error("too_close", quoted(ids[0]) + " and " + other + " must be at least 1/500 of the longer side of the trough apart.", ids);
-  }
-
   void check_bodies() {
-    for (const Body& body : bodies_) {
-      double gap = size_;
-      for (const Curve& wall : walls_) gap = std::min(gap, distance(wall, body.outline));
-      if (gap == 0 || !is_inside(walls_, any_point(body.outline))) throw Error("outside", quoted(body.id) + " extends beyond the trough.", {body.id});
-      check_gap(gap, {body.id});
-    }
-    for (std::size_t i = 0; i < bodies_.size(); ++i) {
-      for (std::size_t j = i + 1; j < bodies_.size(); ++j) {
-        const Body &first = bodies_[i], &second = bodies_[j];
-        const double gap = distance(first.outline, second.outline);
-        if (gap == 0 || is_inside(first.outline, any_point(second.outline)) || is_inside(second.outline, any_point(first.outline)))
-          throw Error("overlap", quoted(first.id) + " and " + quoted(second.id) + " overlap or touch.", {first.id, second.id});
-        check_gap(gap, {first.id, second.id});
-      }
-    }
+    for (const Body& body : bodies_) check_gap(check_inside(body), {body.id});
+    for (std::size_t i = 0; i < bodies_.size(); ++i)
+      for (std::size_t j = i + 1; j < bodies_.size(); ++j) check_apart(bodies_[i], bodies_[j]);
   }
 
   void check_probes() {
-    for (const Electrode& electrode : model_.electrodes) {
-      const PointShape* probe = electrode.probe();
-      if (!probe || is_inside(walls_, probe->position)) continue;
-      double gap = size_;
-      for (const Curve& wall : walls_) gap = std::min(gap, distance(probe->position, wall));
-      if (gap > settings::probe_tolerance * size_) throw Error("outside", quoted(electrode.id) + " is outside the trough.", {electrode.id});
-    }
+    for (const Electrode& electrode : model_.electrodes)
+      if (const PointShape* probe = electrode.probe()) check_point_inside(electrode.id, probe->position);
   }
 
   // --- Display ---
@@ -245,8 +143,6 @@ class Validator {
   }
 
   const Model& model_;
-  std::vector<Curve> walls_;
-  double size_ = 0;  // longer side of the trough
   std::vector<EdgePiece> pieces_;
   std::vector<Body> bodies_;
 };

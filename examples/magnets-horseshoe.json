@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "kind": "magnets",
+  "window": {
+    "width": 18.0,
+    "height": 12.0,
+    "x": 1.0,
+    "y": 0.0
+  },
+  "magnets": [
+    {
+      "id": "horseshoe",
+      "shape": "arc",
+      "x": -1.5,
+      "y": 0.0,
+      "radius": 3.0,
+      "thickness": 1.5,
+      "start": 50.0,
+      "end": 310.0,
+      "remanence": 1.2
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "keeper",
+      "shape": "rod",
+      "x": 3.5,
+      "y": 0.0,
+      "length": 7.0,
+      "thickness": 1.0,
+      "angle": 90.0,
+      "permeability": 1000.0
+    }
+  ],
+  "wires": [],
+  "probes": [
+    {
+      "id": "probe1",
+      "x": 1.5,
+      "y": 0.0
+    }
+  ],
+  "display": {
+    "lines": 40
+  }
+}

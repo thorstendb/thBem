@@ -14,6 +14,8 @@ inline constexpr double minimum_thickness = 1.0 / 100;
 inline constexpr double minimum_gap = 1.0 / 500;
 /// Point probes may miss the trough wall by this much, for example because of rounded input.
 inline constexpr double probe_tolerance = 1e-6;
+/// Magnets and wires may touch. Overlaps up to about this much are taken for rounded input.
+inline constexpr double touching_tolerance = 1e-4;
 /// Two points closer than this are the same corner.
 inline constexpr double same_point = 1e-9;
 
@@ -35,6 +37,8 @@ inline constexpr double panel_length_per_distance = 2;
 inline constexpr int distance_samples = 9;
 /// Longest arc of one panel in degrees.
 inline constexpr double maximum_panel_arc_degrees = 90;
+/// The same for magnets. Shorter arcs cost no unknowns there and make the known current exact to 1e-9.
+inline constexpr double maximum_magnet_arc_degrees = 45;
 /// Largest number M of waves on a circle.
 inline constexpr int maximum_waves = 256;
 /// Digits the waves of a circle have to resolve per polynomial.
@@ -80,6 +84,11 @@ inline constexpr double crossing_accuracy = 1e-6;
 /// Default number of equipotential lines and of field lines.
 inline constexpr int default_lines = 20;
 inline constexpr int maximum_lines = 200;
+/// Default number of field lines of magnets. More than for the trough, because many stay inside the magnets.
+inline constexpr int default_magnet_lines = 30;
+/// Points of every panel of a magnet and of every side of the window at which the range of A is searched.
+inline constexpr int extreme_samples_per_panel = 9;
+inline constexpr int extreme_samples_per_side = 25;
 /// Allowed error per step and longest step of a field line.
 inline constexpr double field_line_error = 1e-5;
 inline constexpr double field_line_step = 1.0 / 25;
