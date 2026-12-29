@@ -1,0 +1,59 @@
+# A tag like 0.5.0 or 0.6.0-rc.1 builds this version and adds the archives to a GitHub release. The release is
+# a draft until someone publishes it. If the tag was made together with a release on GitHub, that one is used.
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The tag must be a semantic version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          if ! [[ "$TAG" =~ ^$number\.$number\.$number(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::$TAG is not a version like 0.5.0 or 0.6.0-rc.1"
+            exit 1
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: files
+        run: |
+          test "$(ls | wc -l)" -eq 3
+          sha256sum * | tee SHA256SUMS.txt
+      - name: Release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber
+          else
+            options=(--draft --verify-tag --generate-notes --title "thBem $TAG")
+            [[ "$TAG" == *-* ]] && options+=(--prerelease)
+            gh release create "$TAG" "${options[@]}" files/*
+          fi

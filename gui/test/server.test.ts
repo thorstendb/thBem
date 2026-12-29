@@ -178,7 +178,7 @@ describe("with the program", { skip: program ? false : "THBEM is not set" }, () 
 
   test("command line", () => {
     const run = (...options: string[]) => spawnSync(program!, options, { encoding: "utf8", timeout: 5000 });
-    assert.match(run("--version").stdout, /^thbem (0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?\n$/, "a semantic version");
+    assert.match(run("--version").stdout, /^thbem (0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?\r?\n$/, "a semantic version");  // Windows adds \r
     assert.match(run("--help").stdout, /--export/);
     for (const wrong of [["--nothing"], ["--port", "x"], ["--port", "70000"], ["file.json"], ["-i", "missing.json"], ["-o", "result.txt"]]) {
       const { status, stdout, stderr } = run(...wrong);

@@ -31,19 +31,25 @@ describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Ch
     await settle();
     return browser.read(`fetch("/model").then((r) => r.json())`);
   };
-  /** `arrived` tells when the page has read the file. */
-  const open = async (name: string, text: string, arrived: string) => {
+  const choose = async (name: string, text: string) => {
     const path = join(folder, name);
     writeFileSync(path, text);
     const { root } = await browser.send("DOM.getDocument");
     const { nodeId } = await browser.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
     await browser.send("DOM.setFileInputFiles", { nodeId, files: [path] });
+  };
+  /** `arrived` tells when the page has read the file, so it must not be true before. */
+  const open = async (name: string, text: string, arrived: string) => {
+    assert.equal(await browser.read(arrived), false, `${name} could not be told from what was open before`);
+    await choose(name, text);
     await browser.until(arrived);
     await settle();
   };
   const names = (...ids: string[]) => `[...document.querySelectorAll("tbody td:first-child")].map((cell) => cell.textContent).join() === "${ids}"`;
+  /** Has an electrode with a name that no test uses, so that the start model is always read anew. */
+  const other = JSON.stringify(example("block")).replaceAll("supply1", "other");
   beforeEach(async () => {
-    await open("other.json", JSON.stringify(example("block")), names("supply1", "supply2"));
+    await open("other.json", other, names("other", "supply2"));
     await open("start.json", JSON.stringify(example("start")), names("bottom", "top", "reference", "probe"));
     assert.deepEqual(await model(), example("start"));
   });
@@ -196,6 +202,25 @@ describe("in the browser", { skip: !program ? "THBEM is not set" : !chrome ? "Ch
     await open("import.bem", readFileSync(new URL("../../examples/start.bem", import.meta.url), "utf8"), names("supply1", "supply2"));
     assert.deepEqual((await model()).electrodes.map((e) => e.role === "supply" && e.voltage), [30, 0]);
     assert.ok((await count(".equipotential")) > 5);
+  });
+
+  test("of two files opened in quick succession the last one counts", async () => {
+    await browser.read(`(() => {
+      const real = window.fetch;
+      window.fetch = async (...request) => {  // the answer for the first file takes longer
+        window.fetch = real;
+        await new Promise((done) => setTimeout(done, 300));
+        const response = await real(...request);
+        window.firstAnswered = true;
+        return response;
+      };
+    })()`);
+    await choose("first.json", JSON.stringify(example("block")));
+    await choose("last.json", JSON.stringify(example("hexagon")));
+    await browser.until("window.firstAnswered");
+    await new Promise((done) => setTimeout(done, 200));
+    await browser.until(names("supply1", "supply2", "probe1"));
+    assert.deepEqual(await model(), example("hexagon"));
   });
 
   test("zoom with the wheel, moving the view, fit", async () => {

@@ -27,22 +27,29 @@ if(THBEM_USE_OPENBLAS)
   enable_language(C)
   set(openblas_dir ${PROJECT_BINARY_DIR}/openblas)
   set(openblas_library ${openblas_dir}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}openblas${CMAKE_STATIC_LIBRARY_SUFFIX})
+  # Without a fixed target the kernels for older processors get AVX-512 instructions, if the computer that builds has them.
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(openblas_target -DTARGET=PRESCOTT)
+  endif()
   ExternalProject_Add(openblas
     URL https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.34/OpenBLAS-0.3.34.tar.gz
     URL_HASH SHA256=cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfed
     DOWNLOAD_EXTRACT_TIMESTAMP ON
+    PATCH_COMMAND ${CMAKE_COMMAND} -P ${PROJECT_SOURCE_DIR}/cmake/patch_openblas.cmake
     CMAKE_ARGS
       -DCMAKE_BUILD_TYPE=Release
       -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
       -DCMAKE_INSTALL_PREFIX=${openblas_dir}
       -DCMAKE_INSTALL_LIBDIR=lib
       -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
+      -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=${CMAKE_MSVC_RUNTIME_LIBRARY}
       -DNOFORTRAN=ON -DC_LAPACK=ON            # no Fortran compiler needed
       -DBUILD_WITHOUT_CBLAS=ON -DBUILD_WITHOUT_LAPACKE=ON
       -DBUILD_SINGLE=OFF -DBUILD_DOUBLE=ON -DBUILD_COMPLEX=OFF -DBUILD_COMPLEX16=OFF
       -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF
       -DDYNAMIC_ARCH=ON                       # otherwise it only runs on processors like the one it was built on
       -DNUM_THREADS=64
+      ${openblas_target}
     BUILD_BYPRODUCTS ${openblas_library}
     USES_TERMINAL_BUILD ON)
   add_dependencies(thbem_lapack openblas)

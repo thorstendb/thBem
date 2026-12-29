@@ -76,8 +76,7 @@ async function start(): Promise<void> {
     else showMessage(((await response.json()) as { error: Failure }).error);
   };
   open.onclick = () => file.click();
-  const read = async (chosen: File | undefined) => {
-    if (!chosen) return;
+  const load = async (chosen: File) => {
     try {
       const model = await openFile(chosen.name, await chosen.text());
       editor.selected = null;
@@ -87,9 +86,12 @@ async function start(): Promise<void> {
       showMessage(failure as Failure);
     }
   };
-  file.onchange = () => { void read(file.files?.[0]); file.value = ""; };
+  /** One file after the other, so that the last one counts and not the one whose answer comes last. */
+  let loading = Promise.resolve();
+  const read = (chosen: File | undefined) => { if (chosen) loading = loading.then(() => load(chosen)); };
+  file.onchange = () => { read(file.files?.[0]); file.value = ""; };
   document.addEventListener("dragover", (event) => event.preventDefault());
-  document.addEventListener("drop", (event) => { event.preventDefault(); void read(event.dataTransfer?.files[0]); });
+  document.addEventListener("drop", (event) => { event.preventDefault(); read(event.dataTransfer?.files[0]); });
 
   document.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;

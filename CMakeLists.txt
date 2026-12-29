@@ -18,19 +18,29 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+if(MSVC)
+  set(CMAKE_CXX_FLAGS_RELEASE "/O2 /DNDEBUG")
+  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # part of the program, nothing has to be installed
+else()
+  set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+endif()
 find_package(Threads REQUIRED)
 
 include(cmake/dependencies.cmake)
 
 # Options for our own code only. -ffast-math stays off: the formulas rely on the sign of zero and on nan.
 add_library(thbem_options INTERFACE)
-target_compile_options(thbem_options INTERFACE -Wall -Wextra -Wpedantic -Wshadow -fcx-limited-range)
+if(MSVC)  # clang-cl, where -Wall means every warning there is
+  target_compile_options(thbem_options INTERFACE /W4 -Wshadow /clang:-fcx-limited-range)
+else()
+  target_compile_options(thbem_options INTERFACE -Wall -Wextra -Wpedantic -Wshadow -fcx-limited-range)
+endif()
 
 add_subdirectory(core)
 add_subdirectory(bem)
 add_subdirectory(gui)
 add_subdirectory(app)
+add_subdirectory(package)
 
 enable_testing()
 add_subdirectory(tests)

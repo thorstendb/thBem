@@ -1,0 +1,81 @@
+# Builds and tests on all three systems and packs the archives for users.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:  # by release.yml
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || '0.0.0-dev' }}
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: linux
+            runner: ubuntu-24.04
+            container: ubuntu:22.04  # an old one, so that the program also runs on older systems
+          - system: macos
+            runner: macos-26
+          - system: windows
+            runner: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install compiler and CMake
+        if: matrix.system == 'linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends g++ make python3-pip
+          pip3 install cmake==3.31.6
+
+      # Its clang-cl fits to its standard library, the one that is installed separately may be too old.
+      - name: Find clang-cl and the libraries of Visual Studio
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          $path = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$path\VC\Auxiliary\Build\vcvars64.bat`" > nul && set" |
+            Where-Object { $_ -match '^(PATH|INCLUDE|LIB|LIBPATH|WindowsSdk\w*|VCTools\w*)=' } |
+            Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$path\VC\Tools\Llvm\x64\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.system }} -D THBEM_VERSION="$VERSION"
+      - name: Build
+        run: cmake --build --preset ${{ matrix.system }} --parallel 4 -- ${{ matrix.system == 'windows' && '-k 0' || '-k' }}  # shows all errors at once
+      - name: Test
+        run: ctest --preset ${{ matrix.system }}
+      - name: Pack
+        run: cmake --build --preset ${{ matrix.system }} --target package
+      - name: Test the archive
+        run: node package/test.mjs build/${{ matrix.system }}/package/thbem-"$VERSION"-*.* "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: thbem-${{ matrix.system }}
+          path: |
+            build/${{ matrix.system }}/package/*.zip
+            build/${{ matrix.system }}/package/*.tar.gz
+          if-no-files-found: error

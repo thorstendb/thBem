@@ -22,9 +22,8 @@ dort in den Branch `macos-build-fixes`, in `analyse.md` und `optimize.md`. Die a
 
 - Sprachen: C++20 für Rechenkern und Programm, TypeScript für die GUI
 - Plattformen: Linux, macOS und Windows, gleichwertig, siehe [Bauen und Veröffentlichen](#bauen-und-veröffentlichen).
-- Das Projekt liegt öffentlich auf GitHub: [thorstendb/thBem](https://github.com/thorstendb/thBem). Bisher wird es nur auf dem
-  Mac gebaut und getestet. Geplant ist, jede Änderung auf allen drei Systemen zu bauen und zu testen und für jede Version
-  fertige Programme anzubieten.
+- Das Projekt liegt öffentlich auf GitHub: [thorstendb/thBem](https://github.com/thorstendb/thBem). Jede Änderung
+  wird dort auf allen drei Systemen gebaut und getestet, und für jede Version gibt es fertige Programme zum Herunterladen.
 - Lizenz: MIT.
 - GUI, Hilfe, Fehlermeldungen, README, Code und Kommentare sind englisch, diese Spec und die Notizen deutsch. Eine
   Umschaltung der Sprache gibt es nicht.
@@ -755,6 +754,7 @@ Systems.
 - Das Modell lässt sich als JSON-Datei speichern und laden sowie als `.bem`-Datei exportieren und
   importieren. Nach dem Laden passt sich die Ansicht an die Größe des Trogs an. Eine JSON-Datei mit einem ungültigen Aufbau,
   z. B. mit Überlappungen, wird geladen und lässt sich dann korrigieren.
+  Mehrere kurz nacheinander geöffnete Dateien werden der Reihe nach geladen, es gilt die letzte.
 
 **Aufbau des Codes, damit die GUI erweiterbar bleibt**
 
@@ -824,23 +824,34 @@ Die Versionsnummer folgt [Semantic Versioning 2.0.0](https://semver.org/lang/de/
 |---|---|---|
 | Linux | GCC, im Container `ubuntu:22.04`, damit das Programm auch auf älteren Systemen läuft | OpenBLAS, fest eingebaut |
 | macOS | Apple Clang, für beide Prozessorarten zugleich | Accelerate |
-| Windows | `clang-cl` aus LLVM. MSVC kann die schnellen Teile von OpenBLAS nicht übersetzen | OpenBLAS, fest eingebaut |
+| Windows | `clang-cl`, das mit Visual Studio kommt. MSVC kann die schnellen Teile von OpenBLAS nicht übersetzen | OpenBLAS, fest eingebaut |
 
 - **OpenBLAS** wird als eigenes Projekt (`ExternalProject`) und ohne Fortran-Compiler gebaut (`C_LAPACK`, `NOFORTRAN`) und nur für `double`.
   `DYNAMIC_ARCH` ist eingeschaltet. Sonst liefe das Programm nur auf Prozessoren wie dem des Baurechners.
+  Dazu gehört das feste Bauziel `TARGET=PRESCOTT`. Ohne es bekommen auch die Rechenkerne für ältere Prozessoren
+  AVX-512-Befehle, sobald der Baurechner AVX-512 hat, und das Programm bricht zum Beispiel auf vielen Ryzen ab.
+- OpenBLAS 0.3.34 enthält unter Windows einen Fehler: Der Rechenkern für Prozessoren mit AVX-512 schreibt ab
+  etwa 700 Unbekannten über seine Puffer hinaus. thBem stürzt dann ab oder rechnet falsch
+  ([Fehler 6232](https://github.com/OpenMathLib/OpenBLAS/issues/6232)). `cmake/patch_openblas.cmake` baut die
+  Korrektur von OpenBLAS vor dem Übersetzen ein. Ab der nächsten Version entfällt das Skript, bis dahin bricht
+  es ab, wenn die Datei nicht mehr passt. AVX-512 abzuschalten hilft nicht, denn das führt in 0.3.34 zu
+  einem anderen Absturz ([Fehler 6013](https://github.com/OpenMathLib/OpenBLAS/issues/6013)).
+  Der Test `linear_solver` löst deshalb auch ein System mit 1600 Unbekannten.
 - **Optimierung:** `-O3` und `-fcx-limited-range`, wie im Probeprogramm gemessen. `-ffast-math` bleibt aus, weil
   die Formeln das Vorzeichen der Null und `nan` brauchen.
-- **Zeilenenden:** `.gitattributes` legt für `.bem` LF fest. Git würde die Dateien unter Windows sonst umwandeln,
-  und dann sind sie für andere Programme unlesbar.
+- **Zeilenenden:** `.gitattributes` legt für alle Textdateien LF fest. Git würde sie unter Windows sonst umwandeln. `.bem`-Dateien
+  wären dann für andere Programme unlesbar.
+- **Packen:** `cmake --build --preset <system> --target package` legt das Archiv in `build/<system>/package` ab.
+  `package/test.mjs` prüft es.
 
 ### GitHub Actions
 
-Noch nicht eingerichtet. Geplant sind zwei Abläufe:
-
 | Ablauf | Startet bei | Tut |
 |---|---|---|
-| `build.yml` | jedem Push und Pull Request | baut und testet auf allen drei Systemen |
-| `release.yml` | einem Tag wie `0.5.0` | ruft `build.yml` auf, packt die Archive und legt das Release an |
+| `build.yml` | jedem Push auf einen Branch und Pull Request | baut, testet und packt auf allen drei Systemen. Die Archive hängen am Lauf |
+| `release.yml` | einem Tag wie `0.5.0` oder `0.6.0-rc.1` | ruft `build.yml` mit dieser Version auf und legt mit den drei Archiven und `SHA256SUMS.txt` ein GitHub-Release an |
+
+Eine neue Version entsteht also mit `git tag 0.5.0` und `git push origin 0.5.0`.
 
 - **Tests** auf jedem System: alle Module, alle [Testfälle](#testfälle) mit derselben erlaubten Abweichung und die
   Typprüfung der GUI. Zeiten werden nur ausgegeben, denn die Rechner von GitHub sind verschieden schnell.
@@ -848,7 +859,9 @@ Noch nicht eingerichtet. Geplant sind zwei Abläufe:
   Port öffnen und die GUI abrufen.
 - Ist der Tag keine gültige Version nach Semver, bricht `release.yml` ab.
 - Schlägt ein System fehl, entsteht kein Release.
-- Das Release wird als Entwurf angelegt und von Hand veröffentlicht.
+- Das Release wird als Entwurf angelegt und von Hand veröffentlicht. Wer stattdessen auf GitHub ein Release mit einem neuen Tag
+  anlegt, stößt denselben Ablauf an. Die Archive kommen dann in dieses Release.
+- Tags mit Vorabversion, z. B. `0.6.0-rc.1`, werden als Vorabversion gekennzeichnet.
 
 ## Nicht vorgesehen
 
@@ -864,7 +877,7 @@ Noch nicht eingerichtet. Geplant sind zwei Abläufe:
 
 ## Reihenfolge
 
-Stand 26.12.2026: Die Schritte 1 bis 5 sind umgesetzt, bisher nur unter macOS gebaut und getestet.
+Stand 29.12.2026: Die Schritte 1 bis 5 sind umgesetzt. GitHub baut und testet das Programm unter Linux, macOS und Windows.
 
 1. Gerüst, lokal auf dem Mac: Ordner, CMake und Tests. Das erste Programm löst nur ein kleines Gleichungssystem mit
    `dgesv`.
@@ -873,9 +886,6 @@ Stand 26.12.2026: Die Schritte 1 bis 5 sind umgesetzt, bisher nur unter macOS ge
 4. Trog und Elektroden ziehen, zuerst das Rechteck, dann freie Trogformen
 5. Weitere Formen, Störkörper, Messelektroden und Feldlinien
 6. Bei Bedarf ein eigenes Programmfenster, das dieselbe Seite anzeigt (Webview)
-
-**GitHub:** Als Nächstes kommt `build.yml` für alle drei Systeme, spätestens vor dem ersten Release. Erst dabei zeigt sich, ob
-OpenBLAS unter Linux und Windows mitspielt.
 
 ## Messwerte und Begründungen
 
@@ -918,6 +928,10 @@ Arbeitsspeicher. Der Fehler ist an rund 6000 Punkten gegen eine feinere Rechnung
   rechnet an den Enden von Elektroden ungenauer.
 - Beim Ziehen in der GUI vergehen etwa 33 ms von der Mausbewegung bis zum fertigen Bild, gemessen mit 6 Elektroden und
   2 Störkörpern.
-- OpenBLAS mit `DYNAMIC_ARCH` und das gemeinsame Programm für beide Mac-Prozessoren sind unter macOS gebaut und getestet.
+- Das gemeinsame Programm für beide Mac-Prozessoren ist gebaut und getestet.
+- Alle Tests laufen unter Linux, macOS und Windows. Nur die Tests in Chrome laufen unter Linux nicht mit, weil der Container keinen Browser hat.
+- Ein Windows-Programm, das auf einem Prozessor mit AVX-512 gebaut wurde, lief auf 18 Rechnern mit fünf verschiedenen Prozessoren von AMD
+  und Intel fehlerfrei, darunter einer ohne AVX-512 (Zen 3). Ohne die Korrektur stürzte es auf allen drei getesteten Rechnern
+  mit AVX-512 ab.
 
-**Noch ungeprüft** sind Linux und Windows sowie die GUI in anderen Browsern als Chrome.
+**Noch ungeprüft** ist die GUI in anderen Browsern als Chrome und unter Linux.

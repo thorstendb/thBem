@@ -70,7 +70,7 @@ export class Browser {
     return result.value;
   }
   async until(condition: string): Promise<void> {
-    for (let i = 0; i < 200; ++i) {
+    for (const start = Date.now(); Date.now() - start < 15000;) {
       if (await this.read(`Boolean(${condition})`)) return;
       await new Promise((done) => setTimeout(done, 20));
     }

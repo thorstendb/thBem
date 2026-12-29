@@ -29,7 +29,9 @@ Then open http://127.0.0.1:8080 in a browser. Ctrl+C ends the program.
 - Port already in use: `./build/macos/app/thbem -p 8090`
 - Run the tests: `ctest --preset macos`. If Chrome is installed, they also operate the GUI in an invisible window.
 
-There are presets for `linux` and `windows` too, but so far thBem has only been built and tested on macOS.
+On Linux use the preset `linux`, it needs GCC. On Windows use `windows`, it needs clang-cl and Ninja, which come with
+Visual Studio. [build.yml](.github/workflows/build.yml) shows all steps for both. They also build OpenBLAS, so the first
+build takes some minutes longer.
 
 ## Options
 

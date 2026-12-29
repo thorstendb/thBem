@@ -1,4 +1,3 @@
-* text=auto
-# Other readers of the format only accept LF.
-*.bem text eol=lf
+# LF everywhere, also on Windows: other readers of .bem accept nothing else, and tests compare files.
+* text=auto eol=lf
 *.png binary

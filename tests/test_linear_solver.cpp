@@ -1,7 +1,7 @@
-#include <random>
 
 #include "core/solver/linear_solver.hpp"
 #include "tests/check.hpp"
+#include "tests/random.hpp"
 
 using namespace thbem;
 
@@ -14,13 +14,11 @@ TEST(solves_a_small_system) {
   CHECK_NEAR(x[1], 3, 1e-14);
 }
 
-TEST(residual_of_a_large_system_is_tiny) {
-  const int n = 600;
-  std::mt19937 random(1);
-  std::uniform_real_distribution<double> value(-1, 1);
+static void check_residual(int n) {
+  test::Random random(1);
   LinearSystem system(n);
-  for (double& x : system.matrix) x = value(random);
-  for (double& x : system.right_side) x = value(random);
+  for (double& x : system.matrix) x = random.number(-1, 1);
+  for (double& x : system.right_side) x = random.number(-1, 1);
   const std::vector<double> x = solve(system);
   double residual = 0, size = 0;
   for (int row = 0; row < n; ++row) {
@@ -33,6 +31,11 @@ TEST(residual_of_a_large_system_is_tiny) {
   }
   CHECK_NEAR(residual / size, 0, 1e-12);
 }
+
+TEST(residual_of_a_large_system_is_tiny) { check_residual(600); }
+
+// OpenBLAS divides matrices of this size into its largest blocks. Its version 0.3.34 needs a correction for that.
+TEST(residual_of_a_very_large_system_is_tiny) { check_residual(1600); }
 
 TEST(reports_an_unsolvable_system) {
   LinearSystem system(2);

@@ -1,18 +1,20 @@
 #include <algorithm>
-#include <random>
 
 #include "core/model/curve.hpp"
 #include "tests/check.hpp"
+#include "tests/random.hpp"
 
 using namespace thbem;
 
-static std::mt19937 random_numbers(7);
-static double random(double low, double high) { return std::uniform_real_distribution<double>(low, high)(random_numbers); }
-static Complex random_point() { return {random(-2, 2), random(-2, 2)}; }
+static test::Random numbers(7);
+static double random(double low, double high) { return numbers.number(low, high); }
+static Complex random_point() { return numbers.point(2); }
+// One number after the other, because compilers evaluate the arguments of a function in different orders.
 static Curve random_curve(bool arc) {
-  if (!arc) return make_line(random_point(), random_point());
-  const double start = random(-4, 4), sweep = random(0.2, 6) * (random(0, 1) < 0.5 ? 1 : -1);
-  return make_arc(random_point(), random(0.2, 1.5), start, start + sweep);
+  const Complex first = random_point();
+  if (!arc) return make_line(first, random_point());
+  const double radius = random(0.2, 1.5), start = random(-4, 4), size = random(0.2, 6), sign = random(-1, 1);
+  return make_arc(first, radius, start, start + std::copysign(size, sign));
 }
 
 static const int samples = 1500;
@@ -59,7 +61,7 @@ TEST(distance_of_two_curves_agrees_with_sampling) {
       CHECK_NEAR(distance(P, second), 0, 1e-9);
     }
   }
-  CHECK(crossing > 100 && crossing < 500);
+  CHECK(crossing > 50 && crossing < 550);  // both cases are tested, about 105 of 600 cross
 }
 
 TEST(distance_to_a_circle_agrees_with_sampling) {

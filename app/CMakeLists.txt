@@ -9,3 +9,6 @@ endif()
 add_executable(thbem main.cpp)
 target_link_libraries(thbem PRIVATE thbem_app thbem_options thbem_cxxopts)
 target_compile_definitions(thbem PRIVATE THBEM_VERSION="${THBEM_VERSION}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_options(thbem PRIVATE -static-libstdc++ -static-libgcc)  # nothing has to be installed
+endif()
